@@ -1,2 +1,0 @@
-TIMESTAMP                    TYPE                LOG_NAME                                  STATUS  TEXT_PAYLOAD  MESSAGE
-2026-12-27T16:02:49.475889Z  cloud_run_revision  cloudaudit.googleapis.com%2Fsystem_event
