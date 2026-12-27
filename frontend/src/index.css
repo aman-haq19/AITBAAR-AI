@@ -102,6 +102,10 @@
 [data-theme='dark'] .bg-slate-100 {
   background-color: var(--bg-elevated) !important;
 }
+[data-theme='dark'] .bg-surface\/80,
+[data-theme='dark'] .bg-surface\/60 {
+  background-color: rgba(16, 36, 33, 0.88) !important;
+}
 [data-theme='dark'] .bg-canvas\/95,
 [data-theme='dark'] .bg-canvas\/70,
 [data-theme='dark'] .bg-canvas\/60,
