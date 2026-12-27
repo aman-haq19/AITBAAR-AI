@@ -39,10 +39,15 @@ class SessionState:
     evidence_updates: dict[str, list[EvidenceUpdateRecord]] = field(default_factory=dict)
     review_history: dict[str, list[ReviewActionRecord]] = field(default_factory=dict)
     audit_events: list[AuditEvent] = field(default_factory=list)
-    used_idempotency_keys: set[str] = field(default_factory=set)
+    used_idempotency_keys: dict[str, tuple[str, dict]] = field(default_factory=dict)
+    in_flight: bool = False
     last_investigated_at: str | None = None
     last_mode: str = "local"
     last_mode_label: str = "Local verification · Gemini not connected"
+    last_execution_status: str = "local_only"
+    last_model_tool_call_count: int = 0
+    last_deterministic_check_count: int = 0
+    last_rejected_notes: list[str] = field(default_factory=list)
 
 
 class SessionStore:

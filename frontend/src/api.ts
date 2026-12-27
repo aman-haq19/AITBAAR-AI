@@ -4,6 +4,7 @@ import type {
   CaseDetailResponse,
   EvidenceUpdateResponse,
   QueueResponse,
+  ReceiptCompareResponse,
   ReviewActionResponse,
 } from './types';
 
@@ -115,5 +116,18 @@ export function scanReceiptImage(
   return apiFetch<ReceiptScanResult>('/api/receipts/scan', {
     method: 'POST',
     body: JSON.stringify({ image_base64: imageBase64, mime_type: mimeType }),
+  });
+}
+
+export function compareReceiptWithClaims(payload: {
+  merchant_name?: string | null;
+  branch_id?: string | null;
+  invoice_ref?: string | null;
+  amount_pkr?: number | null;
+  purchase_date?: string | null;
+}): Promise<ReceiptCompareResponse> {
+  return apiFetch<ReceiptCompareResponse>('/api/receipts/compare', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }

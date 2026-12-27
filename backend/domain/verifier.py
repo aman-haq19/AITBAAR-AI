@@ -296,19 +296,35 @@ def run_deterministic_verification(
     mode_label: str = AgentModeLabel.LOCAL_DETERMINISTIC.value,
     claim_ids: list[str] | None = None,
     toolbox: EvidenceToolbox | None = None,
+    execution_origin: str = "local_only",
+    preserve_reviewed_lifecycle: bool = False,
 ) -> tuple[VerificationOutput, EvidenceToolbox]:
     """Execute read-only tools and evaluate every claim deterministically."""
-    tb = toolbox or EvidenceToolbox(session)
+    tb = toolbox or EvidenceToolbox(session, default_origin="deterministic_check")
     bundle = session.bundle
 
-    # Step 1: Call independent read-only tools (if not already fetched)
-    if not tb.fetched_claim_ids:
-        tb.get_claims(None)
-    if not tb.fetched_transaction_ids:
-        tb.lookup_transactions(None)
-    if not tb.fetched_offer_ids:
-        tb.get_offer_terms(None)
-    tb.find_related_claims(claim_ids)
+    # Step 1: Ensure independent read-only sources are fetched (tagged as
+    # deterministic_check so model-requested calls are never overstated).
+    prev_origin = tb.default_origin
+    tb.default_origin = "deterministic_check"
+    try:
+        target_set = set(claim_ids or bundle.claim_order)
+        if not target_set.issubset(tb.fetched_claim_ids):
+            tb.get_claims(None)
+        missing_txns = {
+            bundle.claims[cid].receipt.claimed_transaction_id
+            for cid in bundle.claim_order
+            if bundle.claims[cid].receipt.claimed_transaction_id
+            and bundle.claims[cid].receipt.claimed_transaction_id in bundle.transactions
+        } - tb.fetched_transaction_ids
+        if not tb.fetched_transaction_ids or missing_txns:
+            tb.lookup_transactions(None)
+        if not tb.fetched_offer_ids:
+            tb.get_offer_terms(None)
+        if not tb.find_related_called:
+            tb.find_related_claims(claim_ids)
+    finally:
+        tb.default_origin = prev_origin
 
     matched_txns: dict[str, MerchantTransaction | None] = {}
     match_reasons: dict[str, str] = {}
@@ -418,19 +434,83 @@ def run_deterministic_verification(
                     note=f"Matched canonical transaction {tx.transaction_id} ({tx.branch_name}).",
                 )
             )
-            # Invoice normalization check
+            # Invoice normalization check — unrelated invoice on same canonical ID is a CONFLICT!
             norm_match = normalize_invoice_ref(rcp.raw_invoice_text) == normalize_invoice_ref(tx.invoice_ref)
+            is_known_format_variant = rcp.format_variant in {"reformatted_copy", "abbreviated_copy"}
+            if norm_match:
+                inv_status = "MATCHED"
+                inv_note = "Exact/normalized invoice match."
+            elif is_known_format_variant:
+                inv_status = "INFO"
+                inv_note = f"Formatting variant '{rcp.format_variant}' resolved via canonical ID {tx.transaction_id}."
+            else:
+                inv_status = "CONFLICTING"
+                inv_note = (
+                    f"Receipt invoice '{rcp.raw_invoice_text}' conflicts with ledger invoice "
+                    f"'{tx.invoice_ref}' on transaction {tx.transaction_id}."
+                )
+                conflicting_fields.append("receipt.invoice_ref")
             field_checks.append(
                 FieldCheck(
                     field_name="Invoice Reference",
-                    status="MATCHED" if norm_match else "INFO",
+                    status=inv_status,
                     claim_value=rcp.raw_invoice_text,
                     ledger_value=tx.invoice_ref,
                     record_ref=tx.transaction_id,
+                    note=inv_note,
+                )
+            )
+            # Transaction settlement status check — ONLY SETTLED purchases can clear!
+            if tx.status == "SETTLED":
+                field_checks.append(
+                    FieldCheck(
+                        field_name="Settlement Status",
+                        status="MATCHED",
+                        claim_value="SETTLED (required)",
+                        ledger_value=tx.status,
+                        record_ref=tx.transaction_id,
+                        note="Merchant ledger confirms transaction is SETTLED.",
+                    )
+                )
+            elif tx.status == "VOIDED":
+                conflicting_fields.append("transaction.status")
+                field_checks.append(
+                    FieldCheck(
+                        field_name="Settlement Status",
+                        status="CONFLICTING",
+                        claim_value="SETTLED (required)",
+                        ledger_value=tx.status,
+                        record_ref=tx.transaction_id,
+                        note="Transaction is VOIDED in the merchant ledger and is ineligible for reward.",
+                    )
+                )
+            else:
+                conflicting_fields.append("transaction.status")
+                field_checks.append(
+                    FieldCheck(
+                        field_name="Settlement Status",
+                        status="CONFLICTING",
+                        claim_value="SETTLED (required)",
+                        ledger_value=tx.status,
+                        record_ref=tx.transaction_id,
+                        note=f"Transaction status is '{tx.status}', not SETTLED. Routed for human review.",
+                    )
+                )
+            # Participating merchant eligibility check
+            merchant_ok = rcp.merchant_id in offer.eligible_merchants
+            if not merchant_ok:
+                conflicting_fields.append("offer.eligible_merchants")
+            field_checks.append(
+                FieldCheck(
+                    field_name="Participating Merchant",
+                    status="MATCHED" if merchant_ok else "CONFLICTING",
+                    claim_value=rcp.merchant_id,
+                    ledger_value="In offer merchant list" if merchant_ok else "Not participating",
+                    record_ref=offer.offer_id,
                     note=(
-                        "Exact/normalized invoice match."
-                        if norm_match
-                        else f"Formatting variant '{rcp.format_variant}' resolved via canonical ID {tx.transaction_id}."
+                        "Merchant participates in this offer."
+                        if merchant_ok
+                        else f"Merchant {rcp.merchant_id} is not eligible under {offer.offer_id}."
                     ),
                 )
             )
@@ -607,6 +687,59 @@ def run_deterministic_verification(
                 "Hold for review until branch-level merchant ledger confirmation arrives."
             )
             next_step = "Obtain branch code and settled merchant transaction record, then reinvestigate."
+        elif tx is not None and tx.status == "VOIDED":
+            recommendation = Recommendation.INELIGIBLE
+            confidence = ConfidenceLabel.HIGH
+            confidence_reason = f"Merchant ledger transaction {tx.transaction_id} has status VOIDED."
+            lifecycle = LifecycleStatus.AWAITING_REVIEW
+            requires_human = True
+            review_reason = f"Transaction {tx.transaction_id} is VOIDED; human confirmation required before final action."
+            summary = (
+                f"Transaction {tx.transaction_id} is VOIDED in the merchant ledger and does not qualify for a reward. "
+                "Recommend ineligible pending human confirmation."
+            )
+            next_step = "Reviewer confirms ineligible status citing VOIDED transaction record."
+            citations.append(
+                Citation(
+                    source_type="transaction",
+                    record_id=tx.transaction_id,
+                    field="status",
+                    quoted_value="VOIDED",
+                    supports="AGAINST",
+                )
+            )
+        elif tx is not None and tx.status != "SETTLED":
+            recommendation = Recommendation.REVIEW
+            confidence = ConfidenceLabel.MEDIUM
+            confidence_reason = (
+                f"Merchant ledger transaction {tx.transaction_id} has status '{tx.status}' rather than SETTLED."
+            )
+            lifecycle = LifecycleStatus.AWAITING_REVIEW
+            requires_human = True
+            review_reason = f"Non-settled transaction status ({tx.status}) requires human review."
+            summary = (
+                f"Transaction {tx.transaction_id} is currently '{tx.status}' (not SETTLED). "
+                "Cannot recommend clear until settlement is verified."
+            )
+            next_step = "Hold for review and re-verify once merchant settlement status updates."
+            citations.append(
+                Citation(
+                    source_type="transaction",
+                    record_id=tx.transaction_id,
+                    field="status",
+                    quoted_value=tx.status,
+                    supports="AGAINST",
+                )
+            )
+        elif rcp.merchant_id not in offer.eligible_merchants:
+            recommendation = Recommendation.INELIGIBLE
+            confidence = ConfidenceLabel.HIGH
+            confidence_reason = f"Merchant {rcp.merchant_id} is not listed as eligible under {offer.offer_id}."
+            lifecycle = LifecycleStatus.AWAITING_REVIEW
+            requires_human = True
+            review_reason = "Human confirmation required before finalizing an ineligible decision."
+            summary = f"Merchant {rcp.merchant_id} is not eligible under {offer.offer_id}."
+            next_step = "Reviewer confirms ineligible status citing participating merchant list."
         elif not in_window:
             recommendation = Recommendation.INELIGIBLE
             confidence = ConfidenceLabel.HIGH
@@ -651,11 +784,16 @@ def run_deterministic_verification(
         elif conflicting_fields:
             recommendation = Recommendation.REVIEW
             confidence = ConfidenceLabel.MEDIUM
-            confidence_reason = "Receipt fields conflict with the settled merchant ledger record."
+            confidence_reason = (
+                f"Conflicting field(s) detected against settled merchant ledger: {', '.join(sorted(set(conflicting_fields)))}."
+            )
             lifecycle = LifecycleStatus.AWAITING_REVIEW
             requires_human = True
-            review_reason = f"Conflicting fields: {', '.join(conflicting_fields)}."
-            summary = "Source records disagree on amount or date. Routed to human reviewer."
+            review_reason = f"Conflicting fields: {', '.join(sorted(set(conflicting_fields)))}."
+            summary = (
+                f"Source records disagree on {', '.join(sorted(set(conflicting_fields)))}. "
+                "Routed to human reviewer; no automated clearance issued."
+            )
             next_step = "Reviewer reconciles receipt copy against merchant ledger."
         elif is_high_value:
             recommendation = Recommendation.REVIEW
@@ -693,13 +831,13 @@ def run_deterministic_verification(
             review_reason = None
             if weak_edges:
                 summary = (
-                    f"Recommended CLEAR. Distinct verified transaction {tx.transaction_id}. "
-                    "Shared household phone/address carries zero adverse weight under policy C4."
+                    f"Recommended CLEAR (not yet paid/approved — simulated demo). Distinct verified transaction "
+                    f"{tx.transaction_id}. Shared household phone/address carries zero adverse weight under policy C4."
                 )
             else:
                 summary = (
-                    f"Recommended CLEAR. Verified unique purchase {tx.transaction_id} meets all "
-                    f"{offer.offer_id} terms and is below the PKR {high_value_threshold_pkr:,} gate."
+                    f"Recommended CLEAR (not yet paid/approved — simulated demo). Verified unique purchase "
+                    f"{tx.transaction_id} meets all {offer.offer_id} terms and is below the PKR {high_value_threshold_pkr:,} gate."
                 )
             next_step = "Eligible for simulated reward clearance (no real payout executed in demo)."
             citations.append(
@@ -717,13 +855,27 @@ def run_deterministic_verification(
 
         prev = session.assessments.get(cid)
         next_rev = (prev.revision + 1) if prev else 1
+        next_decision_ver = (prev.decision_version + 1) if prev else 1
 
-        # Preserve valid lifecycle on non-reopened identical cases? No: on new
-        # investigation, newly evaluated cases return to AWAITING_REVIEW if flagged
-        # or OPEN if CLEAR (Phase 3 will handle explicit reopening delta checks).
+        # Preserve prior human decision (APPROVED / OVERRIDDEN) if re-running an
+        # unchanged recommendation with preserve_reviewed_lifecycle=True.
+        if (
+            preserve_reviewed_lifecycle
+            and prev is not None
+            and prev.lifecycle in {LifecycleStatus.APPROVED, LifecycleStatus.OVERRIDDEN}
+            and prev.recommendation == recommendation
+            and prev.matched_transaction_id == (tx.transaction_id if tx else None)
+        ):
+            lifecycle = prev.lifecycle
+            requires_human = False
+            review_reason = prev.review_reason
+            next_rev = prev.revision
+            next_decision_ver = prev.decision_version
+
         assessments[cid] = CaseAssessment(
             claim_id=cid,
             revision=next_rev,
+            decision_version=next_decision_ver,
             recommendation=recommendation,
             confidence=confidence,
             confidence_reason=confidence_reason,
@@ -740,6 +892,7 @@ def run_deterministic_verification(
             related_claim_ids=sorted({c for e in claim_edges for c in (e.claim_a, e.claim_b) if c != cid}),
             related_edge_ids=[e.edge_id for e in claim_edges],
             tool_sources_used=["get_claims", "lookup_transactions", "get_offer_terms", "find_related_claims"],
+            execution_origin=execution_origin,  # type: ignore[arg-type]
             assessed_at=timestamp,
             mode_label=mode_label,
         )

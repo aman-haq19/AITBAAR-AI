@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import uuid
 from pathlib import Path
 from typing import Any
@@ -15,7 +17,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.agent.gemini_adapter import GeminiUnavailableError, run_investigation
-from backend.agent.receipt_scanner import ReceiptScanError, scan_receipt_bytes
+from backend.agent.receipt_scanner import (
+    ReceiptScanError,
+    compare_receipt_with_claims,
+    scan_receipt_bytes,
+)
 from backend.config import get_settings
 from backend.domain.models import (
     AddEvidenceRequest,
@@ -34,6 +40,8 @@ from backend.domain.models import (
     MerchantTransaction,
     QueueResponse,
     QueueSummaryStats,
+    ReceiptCompareRequest,
+    ReceiptCompareResponse,
     Recommendation,
     ReviewActionRecord,
     ReviewActionRequest,
@@ -131,11 +139,14 @@ def _build_queue_response(session: SessionState) -> QueueResponse:
         )
 
     mode = "gemini" if settings.resolved_agent_mode == "gemini" else "local"
-    mode_label = (
-        AgentModeLabel.GEMINI_LIVE.value
-        if mode == "gemini"
-        else AgentModeLabel.LOCAL_DETERMINISTIC.value
-    )
+    if session.last_investigated_at:
+        mode_label = session.last_mode_label
+    else:
+        mode_label = (
+            "Vertex AI Gemini configured (ready)"
+            if mode == "gemini"
+            else AgentModeLabel.LOCAL_DETERMINISTIC.value
+        )
     return QueueResponse(
         session_id=session.session_id,
         mode=mode,  # type: ignore[arg-type]
@@ -224,21 +235,37 @@ def investigate_batch(
                 detail=f"Unknown claim ID(s): {', '.join(unknown)}",
             )
 
+    if session.in_flight:
+        raise HTTPException(
+            status_code=409,
+            detail="An investigation is already running for this session. Please wait and retry.",
+        )
+
     started_at = now_pkt_iso()
+    session.in_flight = True
     try:
-        result = run_investigation(session, settings, claim_ids=req_claim_ids)
+        result = run_investigation(
+            session,
+            settings,
+            claim_ids=req_claim_ids,
+            preserve_reviewed_lifecycle=True,
+        )
     except GeminiUnavailableError as exc:
         raise HTTPException(
             status_code=503,
             detail=f"Live Vertex AI Gemini unavailable: {exc}",
         ) from exc
+    finally:
+        session.in_flight = False
 
     completed_at = now_pkt_iso()
 
     # Commit assessments and audit events to this isolated session only
     for cid, assessment in result.verification.assessments.items():
+        prev = session.assessments.get(cid)
         session.assessments[cid] = assessment
-        session.assessment_history.setdefault(cid, []).append(assessment.model_copy(deep=True))
+        if prev is None or prev.revision != assessment.revision:
+            session.assessment_history.setdefault(cid, []).append(assessment.model_copy(deep=True))
 
     session.edges = result.verification.edges
     session.reuse_components = result.verification.reuse_components
@@ -246,16 +273,24 @@ def investigate_batch(
     session.last_investigated_at = completed_at
     session.last_mode = result.mode
     session.last_mode_label = result.mode_label
+    session.last_execution_status = result.execution_status
+    session.last_model_tool_call_count = result.model_tool_call_count
+    session.last_deterministic_check_count = result.deterministic_check_count
+    session.last_rejected_notes = list(result.rejected_notes)
 
     return BatchInvestigationResponse(
         session_id=session.session_id,
         request_id=result.request_id,
         mode=result.mode,  # type: ignore[arg-type]
         mode_label=result.mode_label,
+        execution_status=result.execution_status,  # type: ignore[arg-type]
         model_used=result.model_used,
+        model_tool_call_count=result.model_tool_call_count,
+        deterministic_check_count=result.deterministic_check_count,
         investigated_count=len(result.verification.assessments),
         error_count=len(result.errors),
         errors=result.errors,
+        rejected_notes=result.rejected_notes,
         tool_events=result.toolbox.events,
         stats=_compute_stats(session),
         reuse_components=session.reuse_components,
@@ -379,6 +414,23 @@ def add_case_evidence(
         claim.receipt.claimed_transaction_id = new_txn.transaction_id
         update_source = new_txn.source
 
+    # Refuse to silently overwrite an existing canonical transaction with conflicting facts
+    existing_tx = session.bundle.transactions.get(new_txn.transaction_id)
+    if existing_tx is not None and (
+        existing_tx.merchant_id != new_txn.merchant_id
+        or existing_tx.branch_id != new_txn.branch_id
+        or existing_tx.amount_pkr != new_txn.amount_pkr
+        or existing_tx.purchase_date != new_txn.purchase_date
+        or existing_tx.invoice_ref != new_txn.invoice_ref
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Cannot overwrite existing canonical transaction '{new_txn.transaction_id}' "
+                "with conflicting merchant, branch, amount, date, or invoice facts."
+            ),
+        )
+
     # Insert new transaction into active session ledger
     session.bundle.transactions[new_txn.transaction_id] = new_txn
 
@@ -418,11 +470,14 @@ def add_case_evidence(
             before_map[cid] = prev.model_copy(deep=True)
 
     # Re-verify ONLY the affected claims deterministically using the updated ledger
+    # Explicitly label as deterministic_check — never pretend a rules-only recheck is a new Gemini call!
     ver_out, tb = run_deterministic_verification(
         session,
         high_value_threshold_pkr=settings.high_value_threshold_pkr,
-        mode_label=session.last_mode_label,
+        mode_label="Local verification · Rules-based reinvestigation",
         claim_ids=affected_ids,
+        execution_origin="local_only",
+        preserve_reviewed_lifecycle=False,
     )
 
     after_map: dict[str, CaseAssessment] = {}
@@ -452,6 +507,8 @@ def add_case_evidence(
         matching_facts=[f"update_id={update_id}", f"reinvestigated={len(affected_ids)}"],
         policy_applied="OFFER-WINTER-2026#C3",
         outcome=description,
+        origin="evidence_update",
+        run_id=update_id,
     )
     tool_events = [ev_audit, *tb.events]
     session.audit_events.extend(tool_events)
@@ -500,19 +557,42 @@ def submit_human_review(
             detail=f"Claim '{claim_id}' has not been investigated yet.",
         )
 
-    # Idempotency check against duplicate button clicks
+    # Scoped idempotency key: identical retry returns original result; conflicting reuse -> 409
     idem_key = (payload.idempotency_key or "").strip()
-    if idem_key and idem_key in session.used_idempotency_keys:
-        return ReviewActionResponse(
-            session_id=session.session_id,
-            claim_id=claim_id,
-            duplicate_ignored=True,
-            review_action=None,
-            current_assessment=current,
-            stats=_compute_stats(session),
-        )
+    reason = payload.reason.strip()
+    payload_fingerprint = hashlib.sha256(
+        json.dumps(
+            {
+                "claim_id": claim_id,
+                "action": payload.action,
+                "expected_revision": payload.expected_revision,
+                "reason": reason,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+    if idem_key:
+        scoped_key = f"{session.session_id}:{claim_id}:{idem_key}"
+        existing = session.used_idempotency_keys.get(scoped_key)
+        if existing is not None:
+            stored_fp, stored_resp = existing
+            if stored_fp != payload_fingerprint:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Idempotency key was already used with a different review action or payload.",
+                )
+            return ReviewActionResponse(
+                session_id=session.session_id,
+                claim_id=claim_id,
+                duplicate_ignored=True,
+                review_action=ReviewActionRecord(**stored_resp["review_action"])
+                if stored_resp.get("review_action")
+                else None,
+                current_assessment=current,
+                stats=_compute_stats(session),
+            )
 
-    # Stale revision protection
+    # Atomic stale revision check (also blocks a second conflicting action after approval/override)
     if payload.expected_revision != current.revision:
         raise HTTPException(
             status_code=409,
@@ -521,8 +601,18 @@ def submit_human_review(
                 f"but current revision is Rev {current.revision}. Refresh before reviewing."
             ),
         )
+    if (
+        current.lifecycle in {LifecycleStatus.APPROVED, LifecycleStatus.OVERRIDDEN}
+        and payload.action != "REQUEST_EVIDENCE"
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Claim {claim_id} already has a finalized simulated decision "
+                f"({current.lifecycle.value}) at Rev {current.revision}."
+            ),
+        )
 
-    reason = payload.reason.strip()
     if payload.action == "OVERRIDE" and not reason:
         raise HTTPException(
             status_code=400,
@@ -553,10 +643,9 @@ def submit_human_review(
         timestamp=timestamp,
     )
     session.review_history.setdefault(claim_id, []).append(record)
-    if idem_key:
-        session.used_idempotency_keys.add(idem_key)
 
     current.lifecycle = new_lifecycle
+    current.decision_version += 1
     if new_lifecycle in {LifecycleStatus.APPROVED, LifecycleStatus.OVERRIDDEN}:
         current.requires_human_review = False
     else:
@@ -571,10 +660,12 @@ def submit_human_review(
             returned_record_ids=[claim_id, record.action_id],
             matching_facts=[f"actor={record.actor}", f"lifecycle={new_lifecycle.value}"],
             outcome=f"Simulated review recorded: {payload.action} — {reason}",
+            origin="human_action",
+            revision=current.revision,
         )
     )
 
-    return ReviewActionResponse(
+    resp = ReviewActionResponse(
         session_id=session.session_id,
         claim_id=claim_id,
         duplicate_ignored=False,
@@ -582,6 +673,13 @@ def submit_human_review(
         current_assessment=current,
         stats=_compute_stats(session),
     )
+    if idem_key:
+        scoped_key = f"{session.session_id}:{claim_id}:{idem_key}"
+        session.used_idempotency_keys[scoped_key] = (
+            payload_fingerprint,
+            resp.model_dump(),
+        )
+    return resp
 
 
 class ReceiptScanPayload(BaseModel):
@@ -606,11 +704,25 @@ def scan_receipt_endpoint(payload: ReceiptScanPayload) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.post("/api/receipts/compare", response_model=ReceiptCompareResponse)
+def compare_receipt_endpoint(
+    payload: ReceiptCompareRequest,
+    x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
+) -> ReceiptCompareResponse:
+    """Read-only comparison of extracted receipt fields against active session claims."""
+    session = _resolve_session(x_session_id)
+    return compare_receipt_with_claims(payload, session)
+
+
 @app.get("/api/export/report")
 def export_investigation_report(
     x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
 ) -> dict[str, Any]:
-    """Downloadable structured JSON investigation report scoped to this session."""
+    """Downloadable structured JSON investigation report scoped to this session.
+
+    Includes full chronological assessment snapshots, evidence deltas, reviewer
+    actions, and execution provenance — with NO reusable session credentials.
+    """
     session = _resolve_session(x_session_id)
     queue_data = _build_queue_response(session)
     return {
@@ -620,12 +732,21 @@ def export_investigation_report(
             "Synthetic demonstration data only. All reviews and decisions are simulated. "
             "No real payouts, messages, or sanctions were executed."
         ),
-        "session_id": session.session_id,
-        "mode": queue_data.mode,
-        "mode_label": queue_data.mode_label,
+        "provenance": {
+            "mode": queue_data.mode,
+            "mode_label": queue_data.mode_label,
+            "execution_status": session.last_execution_status,
+            "model_tool_call_count": session.last_model_tool_call_count,
+            "deterministic_check_count": session.last_deterministic_check_count,
+            "rejected_notes": session.last_rejected_notes,
+        },
         "stats": queue_data.stats.model_dump(),
         "reuse_components": [rc.model_dump() for rc in session.reuse_components],
         "assessments": [a.model_dump() for a in session.assessments.values()],
+        "assessment_history": {
+            cid: [h.model_dump() for h in hist]
+            for cid, hist in session.assessment_history.items()
+        },
         "evidence_updates": {
             cid: [ev.model_dump() for ev in updates]
             for cid, updates in session.evidence_updates.items()
@@ -634,7 +755,7 @@ def export_investigation_report(
             cid: [r.model_dump() for r in reviews]
             for cid, reviews in session.review_history.items()
         },
-        "tool_activity": [ev.model_dump() for ev in session.audit_events],
+        "activity_timeline": [ev.model_dump() for ev in session.audit_events],
     }
 
 

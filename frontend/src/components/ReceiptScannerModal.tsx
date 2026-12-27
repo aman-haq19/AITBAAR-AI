@@ -1,18 +1,43 @@
-import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, ScanLine, Upload, X } from 'lucide-react';
-import { scanReceiptImage, type ReceiptScanResult } from '../api';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  GitCompare,
+  ScanLine,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  compareReceiptWithClaims,
+  scanReceiptImage,
+  type ReceiptScanResult,
+} from '../api';
+import type { ReceiptCompareResponse } from '../types';
 
 interface Props {
   open: boolean;
   onClose: () => void;
+  onSelectClaim: (claimId: string) => void;
 }
 
-export const ReceiptScannerModal: React.FC<Props> = ({ open, onClose }) => {
+export const ReceiptScannerModal: React.FC<Props> = ({ open, onClose, onSelectClaim }) => {
   const [preview, setPreview] = useState<string | null>(null);
   const [mimeType, setMimeType] = useState<string>('image/png');
   const [scanning, setScanning] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ReceiptScanResult | null>(null);
+  const [comparison, setComparison] = useState<ReceiptCompareResponse | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -20,6 +45,7 @@ export const ReceiptScannerModal: React.FC<Props> = ({ open, onClose }) => {
     const file = e.target.files?.[0];
     setError(null);
     setResult(null);
+    setComparison(null);
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
       setError('Unsupported file type. Use PNG, JPEG, or WebP synthetic receipts.');
@@ -42,6 +68,7 @@ export const ReceiptScannerModal: React.FC<Props> = ({ open, onClose }) => {
     setScanning(true);
     setError(null);
     setResult(null);
+    setComparison(null);
     try {
       const res = await scanReceiptImage(preview, mimeType);
       setResult(res);
@@ -52,6 +79,26 @@ export const ReceiptScannerModal: React.FC<Props> = ({ open, onClose }) => {
     }
   };
 
+  const handleCompare = async () => {
+    if (!result) return;
+    setComparing(true);
+    setError(null);
+    try {
+      const res = await compareReceiptWithClaims({
+        merchant_name: result.merchant_name,
+        branch_id: result.branch_id,
+        invoice_ref: result.invoice_ref,
+        amount_pkr: result.amount_pkr,
+        purchase_date: result.purchase_date,
+      });
+      setComparison(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Comparison failed.');
+    } finally {
+      setComparing(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-xs"
@@ -59,7 +106,7 @@ export const ReceiptScannerModal: React.FC<Props> = ({ open, onClose }) => {
       aria-modal="true"
       aria-label="Synthetic Receipt Scanner"
     >
-      <div className="w-full max-w-lg rounded-xl border border-border bg-surface p-5 shadow-xl">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-xl">
         <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
           <div className="flex items-center gap-2">
             <ScanLine className="h-5 w-5 text-verified" aria-hidden="true" />
@@ -98,7 +145,7 @@ export const ReceiptScannerModal: React.FC<Props> = ({ open, onClose }) => {
               <img
                 src={preview}
                 alt="Selected synthetic receipt preview"
-                className="h-16 w-16 rounded border border-border object-cover bg-white"
+                className="h-16 w-16 rounded border border-border bg-white object-cover"
               />
               <button
                 type="button"
@@ -153,7 +200,72 @@ export const ReceiptScannerModal: React.FC<Props> = ({ open, onClose }) => {
                 </div>
               </dl>
               {result.notes && <p className="mt-2 text-[11px] text-muted">{result.notes}</p>}
-              <p className="mt-2 text-[10px] text-verified">{result.privacy_notice}</p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-verified/20 pt-2.5">
+                <p className="text-[10px] text-verified">{result.privacy_notice}</p>
+                <button
+                  type="button"
+                  disabled={comparing}
+                  onClick={() => void handleCompare()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
+                  {comparing ? 'Comparing...' : 'Compare with existing claims'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {comparison && (
+            <div className="rounded-lg border border-border bg-canvas/50 p-3 text-xs">
+              <p className="font-semibold text-ink">{comparison.summary}</p>
+              <p className="mt-0.5 text-[11px] text-muted">{comparison.disclaimer}</p>
+              {comparison.candidates.length > 0 && (
+                <div className="mt-2.5 space-y-2">
+                  {comparison.candidates.map((cand) => (
+                    <div
+                      key={cand.claim_id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface p-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-bold text-ink">{cand.claim_id}</span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              cand.severity === 'EXACT_MATCH'
+                                ? 'bg-alert-soft text-alert'
+                                : 'bg-review-soft text-review'
+                            }`}
+                          >
+                            {cand.severity.replace('_', ' ')}
+                          </span>
+                          <span className="font-mono text-[11px] text-muted">
+                            {cand.transaction_id ?? 'No TXN'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-verified">
+                          {cand.match_reasons.join(' · ')}
+                        </p>
+                        {cand.differences.length > 0 && (
+                          <p className="text-[11px] text-review">
+                            Diffs: {cand.differences.join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectClaim(cand.claim_id);
+                          onClose();
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-verified/40 bg-verified-soft px-2.5 py-1 text-[11px] font-semibold text-verified hover:bg-teal-100"
+                      >
+                        Open {cand.claim_id}
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -35,6 +35,7 @@ service-account*.json
 credentials*.json
 adc*.json
 FIRST_PROMPT.md
+AITBAAR_AI_Phase_5_5.md
 
 # Local runtime / DB
 *.db

@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.agent.gemini_adapter import _is_note_grounded
+from backend.agent.gemini_adapter import validate_claim_note
 from backend.agent.receipt_scanner import ReceiptScanError, scan_receipt_bytes
 from backend.config import Settings
 from backend.domain.models import Recommendation
@@ -117,10 +117,20 @@ def test_session_store_bounded_eviction() -> None:
     assert store.exists("s4")
 
 
-def test_grounded_note_allows_fetched_txn_and_blocks_fabricated() -> None:
+def test_grounded_note_allows_linked_txn_and_blocks_unscoped_or_fabricated() -> None:
     store = SessionStore()
     session = store.get_or_create("pytest-grounding-fix")
     out, tb = run_deterministic_verification(session)
+    edges_by_id = {e.edge_id: e for e in out.edges}
+
     c12 = out.assessments["C012"]
-    assert _is_note_grounded("Shares invoice with C011 (TXN-008).", c12, tb.fetched_transaction_ids) is True
-    assert _is_note_grounded("Fabricated ref TXN-99999.", c12, tb.fetched_transaction_ids) is False
+    ok_linked, _ = validate_claim_note(
+        "Shares invoice with C011 (TXN-008).", c12, session, edges_by_id, tb.fetched_clause_ids
+    )
+    assert ok_linked is True
+
+    ok_fake, reason_fake = validate_claim_note(
+        "Fabricated ref TXN-99999.", c12, session, edges_by_id, tb.fetched_clause_ids
+    )
+    assert ok_fake is False
+    assert reason_fake is not None

@@ -46,7 +46,10 @@ export default function App() {
   const [queue, setQueue] = useState<QueueResponse | null>(null);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>('queue');
-  const [lang, setLang] = useState<Lang>('en');
+  const [lang, setLang] = useState<Lang>(() => {
+    const saved = window.localStorage.getItem('aitbaar_lang');
+    return saved === 'ur' || saved === 'ps' ? saved : 'en';
+  });
   const [scannerOpen, setScannerOpen] = useState(false);
   const [filter, setFilter] = useState<FilterKey>('ALL');
   const [search, setSearch] = useState('');
@@ -58,6 +61,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dir = isRtl(lang) ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
+    window.localStorage.setItem('aitbaar_lang', lang);
   }, [lang]);
 
   const [loadingQueue, setLoadingQueue] = useState(true);
@@ -259,7 +263,7 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="flex gap-1 overflow-x-auto p-3 lg:flex-col" aria-label="Main navigation">
+        <nav className="flex flex-wrap gap-1 p-3 lg:flex-col" aria-label="Main navigation">
           <button
             type="button"
             onClick={() => setActiveTab('queue')}
@@ -452,15 +456,25 @@ export default function App() {
             </div>
           )}
 
-          {/* Computed Stats Row */}
+          {/* Computed Stats Row (Recommendation Counts vs Awaiting Workload clearly separated) */}
           {stats && (
-            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-              <StatCard label={t.statInvestigated} value={`${stats.investigated_count}/${stats.total_claims}`} />
-              <StatCard label={t.statClear} value={String(stats.clear_count)} tone="verified" />
-              <StatCard label={t.statReview} value={String(stats.review_count)} tone="review" />
-              <StatCard label={t.statNeedsEv} value={String(stats.needs_evidence_count)} tone="review" />
-              <StatCard label={t.statIneligible} value={String(stats.ineligible_count)} tone="alert" />
-              <StatCard label={t.statReuseGroups} value={String(stats.reuse_component_count)} tone="alert" />
+            <div className="mb-5 space-y-2">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                <StatCard label={t.statInvestigated} value={`${stats.investigated_count}/${stats.total_claims}`} />
+                <StatCard label={t.statClear} value={String(stats.clear_count)} tone="verified" />
+                <StatCard label={`${t.statReview} Rec.`} value={String(stats.review_count)} tone="review" />
+                <StatCard label={t.statNeedsEv} value={String(stats.needs_evidence_count)} tone="review" />
+                <StatCard label={t.statIneligible} value={String(stats.ineligible_count)} tone="alert" />
+                <StatCard label={t.statReuseGroups} value={String(stats.reuse_component_count)} tone="alert" />
+              </div>
+              {stats.investigated_count > 0 && (
+                <p className="text-[11px] text-muted">
+                  <strong className="text-ink">Awaiting human action: {stats.awaiting_human_review_count}</strong>{' '}
+                  ({stats.review_count} REVIEW + {stats.needs_evidence_count} NEEDS_EVIDENCE +{' '}
+                  {stats.ineligible_count} INELIGIBLE recommended before reviewer actions;{' '}
+                  {stats.approved_count} Approved, {stats.overridden_count} Overridden).
+                </p>
+              )}
             </div>
           )}
 
@@ -489,19 +503,19 @@ export default function App() {
                         type="text"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search claim, account, merchant, TXN..."
-                        className="w-full rounded-lg border border-border bg-canvas/60 py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-muted focus:border-verified focus:outline-none"
+                        placeholder={t.searchPlaceholder}
+                        className="w-full rounded-lg border border-border bg-canvas/60 py-1.5 ps-8 pe-3 text-xs text-ink placeholder:text-muted focus:border-verified focus:outline-none"
                       />
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {(
                         [
-                          ['ALL', 'All'],
-                          ['REVIEW', 'Review'],
-                          ['CLEAR', 'Clear'],
-                          ['NEEDS_EVIDENCE', 'Needs Ev.'],
-                          ['INELIGIBLE', 'Ineligible'],
-                          ['SHARED_CONTACT', 'Family'],
+                          ['ALL', t.filterAll],
+                          ['REVIEW', t.filterReview],
+                          ['CLEAR', t.filterClear],
+                          ['NEEDS_EVIDENCE', t.filterNeedsEv],
+                          ['INELIGIBLE', t.filterIneligible],
+                          ['SHARED_CONTACT', t.filterFamily],
                         ] as [FilterKey, string][]
                       ).map(([key, label]) => (
                         <button
@@ -610,7 +624,11 @@ export default function App() {
           )}
         </div>
       </main>
-      <ReceiptScannerModal open={scannerOpen} onClose={() => setScannerOpen(false)} />
+      <ReceiptScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onSelectClaim={(cid) => void openClaim(cid)}
+      />
     </div>
   );
 }

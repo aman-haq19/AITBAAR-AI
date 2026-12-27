@@ -7,26 +7,38 @@ interface Props {
   modeLabel: string;
 }
 
+const ORIGIN_META: Record<string, { label: string; cls: string }> = {
+  model_tool_call: { label: 'Model Tool Call', cls: 'bg-verified-soft text-verified border-verified/30' },
+  deterministic_check: { label: 'Deterministic Check', cls: 'bg-stone-100 text-ink border-stone-300' },
+  human_action: { label: 'Human Action', cls: 'bg-review-soft text-review border-review/30' },
+  evidence_update: { label: 'Evidence Update', cls: 'bg-amber-50 text-amber-900 border-amber-300' },
+};
+
 export const AuditTimelineView: React.FC<Props> = ({ events, modeLabel }) => {
   if (events.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-surface p-10 text-center">
         <Activity className="mx-auto mb-3 h-8 w-8 text-muted/60" aria-hidden="true" />
-        <p className="text-sm font-semibold text-ink">No tool activity recorded yet</p>
+        <p className="text-sm font-semibold text-ink">No activity recorded yet</p>
         <p className="mt-1 text-xs text-muted">
-          Click <span className="font-semibold text-ink">Investigate 30 claims</span> to inspect every read-only evidence lookup and outcome.
+          Click <span className="font-semibold text-ink">Investigate 30 claims</span> to inspect every model tool call, deterministic check, and human action.
         </p>
       </div>
     );
   }
 
+  const modelCount = events.filter((e) => e.origin === 'model_tool_call').length;
+  const detCount = events.filter((e) => !e.origin || e.origin === 'deterministic_check').length;
+  const humanCount = events.filter((e) => e.origin === 'human_action').length;
+  const evCount = events.filter((e) => e.origin === 'evidence_update').length;
+
   return (
     <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <div>
-          <h2 className="text-base font-bold text-ink">Public Tool Activity Timeline</h2>
+          <h2 className="text-base font-bold text-ink">Activity &amp; Provenance Timeline</h2>
           <p className="text-xs text-muted">
-            Factual record of read-only tool calls, returned IDs, and policy outcomes. No private model chain-of-thought is stored.
+            Model-requested tool calls, deterministic server checks, evidence updates, and human actions counted separately. No private reasoning is stored.
           </p>
         </div>
         <span className="rounded-full border border-border bg-canvas px-3 py-1 text-xs font-medium text-ink">
@@ -34,32 +46,53 @@ export const AuditTimelineView: React.FC<Props> = ({ events, modeLabel }) => {
         </span>
       </div>
 
+      <div className="mb-4 flex flex-wrap gap-2 text-[11px] font-semibold">
+        <span className="rounded-full border border-verified/30 bg-verified-soft px-2.5 py-0.5 text-verified">
+          Model tool calls: {modelCount}
+        </span>
+        <span className="rounded-full border border-stone-300 bg-stone-100 px-2.5 py-0.5 text-ink">
+          Deterministic checks: {detCount}
+        </span>
+        <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-amber-900">
+          Evidence updates: {evCount}
+        </span>
+        <span className="rounded-full border border-review/30 bg-review-soft px-2.5 py-0.5 text-review">
+          Human actions: {humanCount}
+        </span>
+      </div>
+
       <ol className="space-y-3">
-        {events.map((ev) => (
-          <li key={ev.event_id} className="rounded-lg border border-border bg-canvas/40 p-3.5 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Database className="h-4 w-4 text-verified" aria-hidden="true" />
-                <span className="font-mono text-sm font-bold text-ink">{ev.tool_name}</span>
-                <span className="rounded bg-stone-200/70 px-1.5 py-0.5 font-mono text-[10px] text-muted">
-                  {ev.input_summary}
-                </span>
+        {events.map((ev) => {
+          const meta = ORIGIN_META[ev.origin ?? 'deterministic_check'] ?? ORIGIN_META.deterministic_check;
+          return (
+            <li key={ev.event_id} className="rounded-lg border border-border bg-canvas/40 p-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Database className="h-4 w-4 text-verified" aria-hidden="true" />
+                  <span className="font-mono text-sm font-bold text-ink">{ev.tool_name}</span>
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.cls}`}>
+                    {meta.label}
+                  </span>
+                  <span className="rounded bg-stone-200/70 px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                    {ev.input_summary}
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] text-muted">{ev.timestamp}</span>
               </div>
-              <span className="font-mono text-[11px] text-muted">{ev.timestamp}</span>
-            </div>
-            <p className="mt-1.5 text-ink">{ev.outcome}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted">
-              <span>
-                Returned <strong className="text-ink">{ev.returned_record_ids.length}</strong> record ID(s)
-              </span>
-              {ev.matching_facts.map((fact) => (
-                <span key={fact} className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono">
-                  {fact}
+              <p className="mt-1.5 text-ink">{ev.outcome}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                <span>
+                  Returned <strong className="text-ink">{ev.returned_record_ids.length}</strong> record ID(s)
                 </span>
-              ))}
-            </div>
-          </li>
-        ))}
+                {ev.matching_facts.map((fact) => (
+                  <span key={fact} className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono">
+                    {fact}
+                  </span>
+                ))}
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </div>
   );

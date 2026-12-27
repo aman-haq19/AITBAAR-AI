@@ -159,7 +159,9 @@ def test_gemini_adapter_tool_loop_and_ungrounded_note_blocking() -> None:
     assert result.mode == "gemini"
     assert result.model_used == "gemini-2.5-flash"
     assert fake_client.models.calls == 3
-    assert "Agent note: Verified reuse on TXN-001." in result.verification.assessments["C001"].summary
+    assert result.verification.assessments["C001"].agent_explanation == "Verified reuse on TXN-001."
+    assert "Agent note:" not in result.verification.assessments["C001"].summary
+    assert result.verification.assessments["C007"].agent_explanation is None
     assert "TXN-99999" not in result.verification.assessments["C007"].summary
     assert any("C007" in err for err in result.errors)
     assert result.verification.assessments["C007"].recommendation == Recommendation.CLEAR

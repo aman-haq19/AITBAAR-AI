@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -56,8 +56,35 @@ export const CaseDetailPanel: React.FC<Props> = ({
   onClose,
 }) => {
   const [reviewReason, setReviewReason] = useState('');
-  const [pendingAction, setPendingAction] = useState<'APPROVE' | 'OVERRIDE' | 'REQUEST_EVIDENCE' | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<{
+    claimId: string;
+    revision: number;
+    action: 'APPROVE' | 'OVERRIDE' | 'REQUEST_EVIDENCE';
+  } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  const activeClaimId = detail?.claim.claim_id ?? null;
+  const activeRevision = detail?.current_assessment?.revision ?? null;
+
+  // Clear any draft review action/reason whenever selected claim or revision changes
+  useEffect(() => {
+    setPendingDraft(null);
+    setReviewReason('');
+    setLocalError(null);
+  }, [activeClaimId, activeRevision]);
+
+  // Allow Escape to cancel confirmation dialog
+  useEffect(() => {
+    if (!pendingDraft) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingDraft(null);
+        setLocalError(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingDraft]);
   if (loading) {
     return (
       <div className="flex h-full min-h-[360px] flex-col items-center justify-center rounded-xl border border-border bg-surface p-8 text-sm text-muted">
@@ -136,6 +163,18 @@ export const CaseDetailPanel: React.FC<Props> = ({
             Grounded Recommendation Summary
           </p>
           <p className="mt-1.5 text-sm leading-relaxed text-ink">{a.summary}</p>
+          {a.agent_explanation && (
+            <div className="mt-2.5 rounded-md border border-verified/25 bg-surface/80 px-3 py-2 text-xs text-ink">
+              <span className="font-semibold text-verified">Model Observation (Validated):</span>{' '}
+              {a.agent_explanation}
+            </div>
+          )}
+          {a.rejected_notes && a.rejected_notes.length > 0 && (
+            <div className="mt-2.5 rounded-md border border-alert/25 bg-alert-soft px-3 py-2 text-[11px] text-alert">
+              <span className="font-semibold">Blocked ungrounded model note:</span>{' '}
+              {a.rejected_notes.join(' · ')}
+            </div>
+          )}
           <p className="mt-2 text-xs text-muted">
             <span className="font-semibold text-ink">Confidence reason:</span> {a.confidence_reason}
           </p>
@@ -344,17 +383,19 @@ export const CaseDetailPanel: React.FC<Props> = ({
             <p className="mt-2 text-xs font-medium text-alert">{localError}</p>
           )}
 
-          {pendingAction ? (
+          {pendingDraft &&
+          pendingDraft.claimId === claim.claim_id &&
+          pendingDraft.revision === a.revision ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-review/30 bg-review-soft px-3 py-2 text-xs">
               <span className="font-medium text-ink">
-                Confirm simulated <strong>{pendingAction}</strong> on {claim.claim_id} (Rev {a.revision})?
+                Confirm simulated <strong>{pendingDraft.action}</strong> on {pendingDraft.claimId} (Rev {pendingDraft.revision})?
               </span>
               <div className="flex gap-2">
                 <button
                   type="button"
                   disabled={submittingAction}
                   onClick={() => {
-                    setPendingAction(null);
+                    setPendingDraft(null);
                     setLocalError(null);
                   }}
                   className="rounded border border-border bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:text-ink"
@@ -365,8 +406,14 @@ export const CaseDetailPanel: React.FC<Props> = ({
                   type="button"
                   disabled={submittingAction}
                   onClick={async () => {
-                    await onSubmitReview(claim.claim_id, pendingAction, a.revision, reviewReason);
-                    setPendingAction(null);
+                    const target = pendingDraft;
+                    if (target.claimId !== claim.claim_id || target.revision !== a.revision) {
+                      setLocalError('Selected claim changed. Action cancelled safely.');
+                      setPendingDraft(null);
+                      return;
+                    }
+                    await onSubmitReview(target.claimId, target.action, target.revision, reviewReason);
+                    setPendingDraft(null);
                     setReviewReason('');
                   }}
                   className="rounded bg-ink px-3 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
@@ -382,7 +429,11 @@ export const CaseDetailPanel: React.FC<Props> = ({
                 disabled={submittingAction}
                 onClick={() => {
                   setLocalError(null);
-                  setPendingAction('APPROVE');
+                  setPendingDraft({
+                    claimId: claim.claim_id,
+                    revision: a.revision,
+                    action: 'APPROVE',
+                  });
                 }}
                 className="rounded-lg bg-verified px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
               >
@@ -397,7 +448,11 @@ export const CaseDetailPanel: React.FC<Props> = ({
                     return;
                   }
                   setLocalError(null);
-                  setPendingAction('OVERRIDE');
+                  setPendingDraft({
+                    claimId: claim.claim_id,
+                    revision: a.revision,
+                    action: 'OVERRIDE',
+                  });
                 }}
                 className="rounded-lg border border-ink bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-60"
               >
@@ -408,7 +463,11 @@ export const CaseDetailPanel: React.FC<Props> = ({
                 disabled={submittingAction}
                 onClick={() => {
                   setLocalError(null);
-                  setPendingAction('REQUEST_EVIDENCE');
+                  setPendingDraft({
+                    claimId: claim.claim_id,
+                    revision: a.revision,
+                    action: 'REQUEST_EVIDENCE',
+                  });
                 }}
                 className="rounded-lg border border-review/40 bg-review-soft px-3 py-1.5 text-xs font-semibold text-review hover:bg-amber-100 disabled:opacity-60"
               >

@@ -45,14 +45,23 @@ def is_unreadable_ref(raw: str | None) -> bool:
 class EvidenceToolbox:
     """Read-only evidence tools scoped to a single SessionState."""
 
-    def __init__(self, session: SessionState) -> None:
+    def __init__(
+        self,
+        session: SessionState,
+        *,
+        default_origin: str = "deterministic_check",
+        run_id: str | None = None,
+    ) -> None:
         self.session = session
+        self.default_origin = default_origin
+        self.run_id = run_id
         self.events: list[AuditEvent] = []
         self.fetched_claim_ids: set[str] = set()
         self.fetched_receipt_ids: set[str] = set()
         self.fetched_transaction_ids: set[str] = set()
         self.fetched_offer_ids: set[str] = set()
         self.fetched_clause_ids: set[str] = set()
+        self.find_related_called: bool = False
 
     def _record(
         self,
@@ -62,6 +71,7 @@ class EvidenceToolbox:
         outcome: str,
         matching_facts: list[str] | None = None,
         policy_applied: str | None = None,
+        origin: str | None = None,
     ) -> AuditEvent:
         event = AuditEvent(
             event_id=f"EVT-{uuid.uuid4().hex[:8].upper()}",
@@ -72,6 +82,8 @@ class EvidenceToolbox:
             matching_facts=matching_facts or [],
             policy_applied=policy_applied,
             outcome=outcome,
+            origin=(origin or self.default_origin),  # type: ignore[arg-type]
+            run_id=self.run_id,
         )
         self.events.append(event)
         return event
@@ -175,6 +187,7 @@ class EvidenceToolbox:
 
     def find_related_claims(self, claim_ids: list[str] | None = None) -> dict[str, Any]:
         """Find candidate cross-claim links by canonical transaction, invoice, or contact token."""
+        self.find_related_called = True
         bundle = self.session.bundle
         targets = set(claim_ids or bundle.claims.keys())
         all_claims = list(bundle.claims.values())

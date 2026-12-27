@@ -148,11 +148,20 @@ class AuditEvent(BaseModel):
     matching_facts: list[str] = Field(default_factory=list)
     policy_applied: str | None = None
     outcome: str
+    origin: Literal[
+        "model_tool_call",
+        "deterministic_check",
+        "human_action",
+        "evidence_update",
+    ] = "deterministic_check"
+    run_id: str | None = None
+    revision: int | None = None
 
 
 class CaseAssessment(BaseModel):
     claim_id: str
     revision: int = 1
+    decision_version: int = 1
     recommendation: Recommendation
     confidence: ConfidenceLabel
     confidence_reason: str
@@ -160,6 +169,8 @@ class CaseAssessment(BaseModel):
     requires_human_review: bool
     review_reason: str | None = None
     summary: str
+    agent_explanation: str | None = None
+    rejected_notes: list[str] = Field(default_factory=list)
     next_step: str
     matched_transaction_id: str | None = None
     field_checks: list[FieldCheck] = Field(default_factory=list)
@@ -169,6 +180,7 @@ class CaseAssessment(BaseModel):
     related_claim_ids: list[str] = Field(default_factory=list)
     related_edge_ids: list[str] = Field(default_factory=list)
     tool_sources_used: list[str] = Field(default_factory=list)
+    execution_origin: Literal["live_tools", "live_no_tools", "local_only", "degraded"] = "local_only"
     assessed_at: str
     mode_label: str
 
@@ -279,10 +291,14 @@ class BatchInvestigationResponse(BaseModel):
     request_id: str
     mode: Literal["gemini", "local"]
     mode_label: str
+    execution_status: Literal["live_tools", "live_no_tools", "local_only", "degraded"] = "local_only"
     model_used: str | None = None
+    model_tool_call_count: int = 0
+    deterministic_check_count: int = 0
     investigated_count: int
     error_count: int
     errors: list[str] = Field(default_factory=list)
+    rejected_notes: list[str] = Field(default_factory=list)
     tool_events: list[AuditEvent] = Field(default_factory=list)
     stats: QueueSummaryStats
     reuse_components: list[ReuseComponent]
@@ -343,3 +359,35 @@ class ReviewActionResponse(BaseModel):
     review_action: ReviewActionRecord | None = None
     current_assessment: CaseAssessment
     stats: QueueSummaryStats
+
+
+class ReceiptCompareRequest(BaseModel):
+    merchant_name: str | None = Field(default=None, max_length=120)
+    branch_id: str | None = Field(default=None, max_length=64)
+    invoice_ref: str | None = Field(default=None, max_length=64)
+    amount_pkr: int | None = Field(default=None, gt=0)
+    purchase_date: str | None = Field(default=None, max_length=20)
+
+
+class ReceiptCompareCandidate(BaseModel):
+    claim_id: str
+    account_id: str
+    transaction_id: str | None = None
+    merchant_name: str
+    branch_id: str | None = None
+    invoice_ref: str
+    amount_pkr: int
+    purchase_date: str
+    recommendation: Recommendation | None = None
+    match_reasons: list[str]
+    differences: list[str]
+    severity: Literal["EXACT_MATCH", "PARTIAL_MATCH", "AMOUNT_ONLY"]
+
+
+class ReceiptCompareResponse(BaseModel):
+    session_id: str
+    candidate_count: int
+    candidates: list[ReceiptCompareCandidate]
+    matched_ledger_transaction_ids: list[str]
+    summary: str
+    disclaimer: str = "Comparison is read-only. No claim was modified, linked, or approved."

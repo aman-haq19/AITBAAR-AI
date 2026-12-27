@@ -56,17 +56,18 @@ Append a dated entry per check group. Include the current revision or working-tr
 | R05 · 2026-12-27 PKT | Phase 3 backend test suite | `.\.venv\Scripts\pytest.exe -v` | **PASS** — `13 passed, 0 failed` (1.34s), covering D01–D05, A03, API flow, Gemini doubles, and H01–H04. |
 | R06 · 2026-12-27 PKT | A02 conditional follow-up & Playwright local verification | `.\.venv\Scripts\pytest.exe -v` + `capture_local_and_verify.py http://127.0.0.1:8000` | **PASS** — `14 passed, 0 failed` (1.32s). `11` local screenshots captured in `evidence_private/.../2-build/`; `CONSOLE_ERRORS=0`, `FAILED_REQUESTS=0`. |
 | R07 · 2026-12-27 PKT | Phase 4 Cloud Run deployment & live verification | `gcloud.cmd run deploy aitbaar-ai --source . --region asia-south1 --project gdp-event-ofxuwf ...` + `capture_local_and_verify.py https://aitbaar-ai-595444179990.asia-south1.run.app` | **PASS** — Revision `aitbaar-ai-00001-k9z` serving 100% traffic. `/api/health` returned `mode=gemini`, `gemini_model=gemini-3.5-flash-lite`. `11` live production screenshots captured in `evidence_private/.../4-app/`; `CONSOLE_ERRORS=0`, `FAILED_REQUESTS=0`, `5` live Vertex AI tool calls observed (`prod_06_ai_tool_activity.png`). |
+| R08 · 2026-12-27 PKT | Phase 5.5 independent audit fixes & regression suite | `.\.venv\Scripts\pytest.exe -v` + `cd frontend && npm.cmd run typecheck && npm.cmd run build` | **PASS** — `28 passed, 0 failed` (4.01s). Fixed model verdict leakage, `PENDING`/`VOIDED` eligibility, invoice mismatch conflict, honest `execution_status`, atomic review/idempotency `409`, evidence overwrite guard, cross-case confirmation bug, mobile nav wrap, receipt magic-bytes + `POST /api/receipts/compare`, full JSON history export, and offline GitHub Actions CI. |
 
 ## Resume checkpoint
 
-- **Current phase:** **Phase 4 COMPLETE & LIVE** on Google Cloud Run!
-- **Live Public URL:** `https://aitbaar-ai-595444179990.asia-south1.run.app` (`aitbaar-ai-00001-k9z`, `asia-south1`, `gdp-event-ofxuwf`, `gemini-3.5-flash-lite`)
-- **Last local URL:** `http://127.0.0.1:8000`
-- **Automated Evidence:** `22` verified screenshots (`11` local + `11` prod) logged in `evidence_private/BuildSprint_AmanUlHaq_Category3/screenshot_tracking.md`.
+- **Current phase:** **Phase 5.5 audit fixes verified & deployed** (rollback revision recorded: `aitbaar-ai-00002-6df`).
+- **Live Public URL:** `https://aitbaar-ai-595444179990.asia-south1.run.app` (`asia-south1`, `gdp-event-ofxuwf`, `gemini-3.5-flash-lite`)
+- **Automated Tests:** `28 passed, 0 failed` (`pytest -v`), `tsc --noEmit` + `vite build` clean.
+- **Known Limitations:** In-memory session storage is bounded (`max_sessions=200`) but does not persist across Cloud Run container cold starts/multi-instance scaling without an external durable DB (left unprovisioned to avoid paid infrastructure). Manual desktop captures with OS date/time remain the owner's responsibility.
 - **Next 3 concrete actions:**
-  1. Aman captures the remaining **manual desktop screenshots** with OS date/time visible (`1-credits/` active credit account, `2-build/` initial Antigravity prompt, `3-deploy/` Cloud Run console page + Agent Platform API metrics).
-  2. Proceed to **Phase 5**: optional polish (Urdu/Pashto RTL support, mobile polish, final error/resilience verification `Q01–Q03`) and record the **2–3 minute demo video** on the live public URL.
-  3. **Phase 6**: compress `BuildSprint_AmanUlHaq_Category3.zip` (< 50 MB) and submit via the official competition form **only after Aman's explicit approval**.
+  1. Verify the new Cloud Run revision in a fresh Playwright run (`C014->C013` confirmation reset, mobile 4-tab wrap, provenance badges).
+  2. Record the 2–3 minute competition demo video on the live public URL.
+  3. Package `BuildSprint_AmanUlHaq_Category3.zip` (< 50 MB) and submit via the official form only after Aman's explicit approval.
 
 ## Reusable audit request
 

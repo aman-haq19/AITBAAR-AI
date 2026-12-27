@@ -107,11 +107,15 @@ export interface AuditEvent {
   matching_facts: string[];
   policy_applied: string | null;
   outcome: string;
+  origin?: 'model_tool_call' | 'deterministic_check' | 'human_action' | 'evidence_update';
+  run_id?: string | null;
+  revision?: number | null;
 }
 
 export interface CaseAssessment {
   claim_id: string;
   revision: number;
+  decision_version?: number;
   recommendation: Recommendation;
   confidence: ConfidenceLabel;
   confidence_reason: string;
@@ -119,6 +123,8 @@ export interface CaseAssessment {
   requires_human_review: boolean;
   review_reason: string | null;
   summary: string;
+  agent_explanation?: string | null;
+  rejected_notes?: string[];
   next_step: string;
   matched_transaction_id: string | null;
   field_checks: FieldCheck[];
@@ -128,6 +134,7 @@ export interface CaseAssessment {
   related_claim_ids: string[];
   related_edge_ids: string[];
   tool_sources_used: string[];
+  execution_origin?: 'live_tools' | 'live_no_tools' | 'local_only' | 'degraded';
   assessed_at: string;
   mode_label: string;
 }
@@ -257,10 +264,14 @@ export interface BatchInvestigationResponse {
   request_id: string;
   mode: 'gemini' | 'local';
   mode_label: string;
+  execution_status?: 'live_tools' | 'live_no_tools' | 'local_only' | 'degraded';
   model_used: string | null;
+  model_tool_call_count?: number;
+  deterministic_check_count?: number;
   investigated_count: number;
   error_count: number;
   errors: string[];
+  rejected_notes?: string[];
   tool_events: AuditEvent[];
   stats: QueueSummaryStats;
   reuse_components: ReuseComponent[];
@@ -268,6 +279,30 @@ export interface BatchInvestigationResponse {
   assessments: CaseAssessment[];
   started_at: string;
   completed_at: string;
+}
+
+export interface ReceiptCompareCandidate {
+  claim_id: string;
+  account_id: string;
+  transaction_id: string | null;
+  merchant_name: string;
+  branch_id: string | null;
+  invoice_ref: string;
+  amount_pkr: number;
+  purchase_date: string;
+  recommendation: Recommendation | null;
+  match_reasons: string[];
+  differences: string[];
+  severity: 'EXACT_MATCH' | 'PARTIAL_MATCH' | 'AMOUNT_ONLY';
+}
+
+export interface ReceiptCompareResponse {
+  session_id: string;
+  candidate_count: number;
+  candidates: ReceiptCompareCandidate[];
+  matched_ledger_transaction_ids: string[];
+  summary: string;
+  disclaimer: string;
 }
 
 export interface AuditLogResponse {
