@@ -90,3 +90,30 @@ export function submitHumanReview(
     body: JSON.stringify(payload),
   });
 }
+
+export function exportInvestigationReport(): Promise<Record<string, unknown>> {
+  return apiFetch<Record<string, unknown>>('/api/export/report');
+}
+
+export interface ReceiptScanResult {
+  mode: string;
+  model_used: string;
+  merchant_name: string | null;
+  branch_id: string | null;
+  invoice_ref: string | null;
+  amount_pkr: number | null;
+  purchase_date: string | null;
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  notes: string;
+  privacy_notice: string;
+}
+
+export function scanReceiptImage(
+  imageBase64: string,
+  mimeType: string
+): Promise<ReceiptScanResult> {
+  return apiFetch<ReceiptScanResult>('/api/receipts/scan', {
+    method: 'POST',
+    body: JSON.stringify({ image_base64: imageBase64, mime_type: mimeType }),
+  });
+}

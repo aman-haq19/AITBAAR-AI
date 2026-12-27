@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import uuid
 from pathlib import Path
 from typing import Any
@@ -11,8 +12,10 @@ from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from backend.agent.gemini_adapter import GeminiUnavailableError, run_investigation
+from backend.agent.receipt_scanner import ReceiptScanError, scan_receipt_bytes
 from backend.config import get_settings
 from backend.domain.models import (
     AddEvidenceRequest,
@@ -579,6 +582,60 @@ def submit_human_review(
         current_assessment=current,
         stats=_compute_stats(session),
     )
+
+
+class ReceiptScanPayload(BaseModel):
+    image_base64: str = Field(min_length=16, max_length=3_000_000)
+    mime_type: str = Field(default="image/png", max_length=40)
+
+
+@app.post("/api/receipts/scan")
+def scan_receipt_endpoint(payload: ReceiptScanPayload) -> dict[str, Any]:
+    """Extract structured fields from an allowlisted synthetic receipt image in memory."""
+    raw_b64 = payload.image_base64.strip()
+    if "," in raw_b64 and raw_b64.startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+    try:
+        image_bytes = base64.b64decode(raw_b64, validate=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid base64 image payload: {exc}") from exc
+
+    try:
+        return scan_receipt_bytes(image_bytes, payload.mime_type.strip().lower(), settings)
+    except ReceiptScanError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/export/report")
+def export_investigation_report(
+    x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
+) -> dict[str, Any]:
+    """Downloadable structured JSON investigation report scoped to this session."""
+    session = _resolve_session(x_session_id)
+    queue_data = _build_queue_response(session)
+    return {
+        "report_title": "AITBAAR AI — Investigation Report",
+        "generated_at": now_pkt_iso(),
+        "disclaimer": (
+            "Synthetic demonstration data only. All reviews and decisions are simulated. "
+            "No real payouts, messages, or sanctions were executed."
+        ),
+        "session_id": session.session_id,
+        "mode": queue_data.mode,
+        "mode_label": queue_data.mode_label,
+        "stats": queue_data.stats.model_dump(),
+        "reuse_components": [rc.model_dump() for rc in session.reuse_components],
+        "assessments": [a.model_dump() for a in session.assessments.values()],
+        "evidence_updates": {
+            cid: [ev.model_dump() for ev in updates]
+            for cid, updates in session.evidence_updates.items()
+        },
+        "review_history": {
+            cid: [r.model_dump() for r in reviews]
+            for cid, reviews in session.review_history.items()
+        },
+        "tool_activity": [ev.model_dump() for ev in session.audit_events],
+    }
 
 
 # Serve built React SPA in production / unified single-service mode

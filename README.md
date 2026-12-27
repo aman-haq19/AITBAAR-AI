@@ -7,8 +7,8 @@
 - **Author:** Aman Ul Haq
 - **Category:** Category 3 — AI Agents for Trust and Support
 - **Challenge:** Example B — Claim Fraud Agent
-- **Status:** Phase 4 COMPLETE & LIVE on Google Cloud Run · Live Vertex AI Gemini tool calling verified (`gemini-3.5-flash-lite`)
-- **Live Public URL:** https://aitbaar-ai-595444179990.asia-south1.run.app *(Region: `asia-south1`, Revision: `aitbaar-ai-00001-k9z`)*
+- **Status:** Phase 5 COMPLETE & LIVE on Google Cloud Run · EN / Urdu / Pashto RTL · AI Receipt Scanner · Downloadable JSON Report
+- **Live Public URL:** https://aitbaar-ai-595444179990.asia-south1.run.app *(Region: `asia-south1`)*
 
 ---
 
@@ -53,6 +53,9 @@ flowchart LR
 - **Before & After Reinvestigation** — adding delayed merchant branch evidence for `C012` re-evaluates both `C011` and `C012`, clearing the collision while retaining Revision 1 and leaving unrelated claims untouched.
 - **Human Review Center** — explicit confirmation step for simulated `Approve`, `Override with Reason`, and `Request Evidence` actions with full audit history.
 - **Explainability & Grounding** — every citation resolves to a fetched record; fabricated transaction IDs in model notes are blocked server-side. No private chain-of-thought is displayed.
+- **Multilingual RTL Support** — instant language switcher for **English (`LTR`)**, **Urdu (`اردو · RTL`)**, and **Pashto (`پښتو · RTL`)**.
+- **AI Synthetic Receipt Scanner (`POST /api/receipts/scan`)** — multimodal Vertex AI extraction (allowlisted PNG/JPEG/WebP, max 2 MB, processed strictly in memory and never stored on disk).
+- **Downloadable Investigation Report (`GET /api/export/report`)** — full session-scoped JSON audit export including stats, reuse groups, revisions, citations, review history, and tool activity.
 
 ---
 
@@ -125,10 +128,11 @@ Open **http://127.0.0.1:8000**.
 ## Actual Test Results (2026-12-27)
 
 ### Automated Tests (`.\.venv\Scripts\pytest.exe -v`)
-**Result:** `14 passed, 0 failed` (1.32s)
+**Result:** `19 passed, 0 failed` (3.81s)
 - Phase 1 (`D01–D05`, `A03`): Dataset contract, deferred evidence isolation, shuffled/renamed ID invariance, family fairness, PKR 4,999 / 5,000 / 5,001 boundary, citation validator — **PASS**
 - Phase 2 (`A02`): Health/mode label, queue/investigate/case detail flow, Gemini multi-round tool loop test double, conditional invoice follow-up path, `max_tool_rounds` termination bound, ungrounded reference blocking, timeout propagation — **PASS**
 - Phase 3 (`H01–H04`): `C011`/`C012` branch collision resolution with preserved Rev 1 history, override reason validation (`400`), stale revision protection (`409`), idempotency key deduplication, reopen on new evidence, cross-visitor session isolation — **PASS**
+- Phase 5 (`Q01–Q03`, `X02–X03`): Prompt-injection inert-text resilience, JSON report export isolation, receipt scanner MIME/size validation & extraction double, bounded session eviction, fetched-`TXN` grounding fix — **PASS**
 
 ### Browser E2E Verification (Playwright + Chrome)
 - **Local (`http://127.0.0.1:8000`):** 11/11 workflows PASS (`0` console errors, `0` failed network requests).

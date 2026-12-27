@@ -46,12 +46,26 @@ class SessionState:
 
 
 class SessionStore:
-    """Thread-safe in-memory session store for local and demo runs."""
+    """Thread-safe bounded in-memory session store with TTL eviction.
 
-    def __init__(self, default_seed: str = DEFAULT_SEED) -> None:
+    Protects Cloud Run memory usage under multi-visitor traffic while keeping
+    each visitor's mutable investigation state completely isolated.
+    """
+
+    def __init__(
+        self,
+        default_seed: str = DEFAULT_SEED,
+        max_sessions: int = 200,
+    ) -> None:
         self._lock = threading.RLock()
         self._sessions: dict[str, SessionState] = {}
         self._default_seed = default_seed
+        self._max_sessions = max_sessions
+
+    def _evict_if_needed(self) -> None:
+        while len(self._sessions) >= self._max_sessions:
+            oldest_key = next(iter(self._sessions))
+            self._sessions.pop(oldest_key, None)
 
     def get_or_create(self, session_id: str | None = None) -> SessionState:
         sid = (session_id or "").strip() or f"sess-{uuid.uuid4().hex[:12]}"
@@ -59,6 +73,7 @@ class SessionStore:
             existing = self._sessions.get(sid)
             if existing is not None:
                 return existing
+            self._evict_if_needed()
             state = SessionState(
                 session_id=sid,
                 bundle=generate_dataset(seed=self._default_seed),

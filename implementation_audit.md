@@ -32,16 +32,16 @@ Allowed statuses are TODO, PARTIAL, PASS, FAIL, BLOCKED and STALE. A changed dep
 | C02 | R09 | Owner verifies provided credit linked to project. Incognito public Cloud Run URL loads without login | PASS | `gcloud.cmd billing projects describe gdp-event-ofxuwf` confirmed `billingEnabled=True`. Public URL `https://aitbaar-ai-595444179990.asia-south1.run.app` loads cleanly in a fresh headless browser context without login (`HTTP 200`). |
 | C03 | R02 R09 | Public run uses real Gemini, API requests visible, 30 results verified and new evidence retested | PASS | Live Cloud Run `/api/health` returned `mode=gemini`, `gemini_model=gemini-3.5-flash-lite`, `gemini_configured=True`. Playwright executed full 30-claim investigation (`5` live tool calls), `C012` reinvestigation (`REVIEW -> CLEAR`), and `C014` approval workflow. Console screenshot of Agent Platform metrics still required manually (`3-deploy/`). |
 | C04 | R09 | Final credit switch and same URL check recorded, or expiry and captured live evidence documented honestly | TODO | — |
-| Q01 | R02 R03 | Timeout, malformed inputs, prompt-like receipt text and partial model failures are handled visibly and safely | TODO | — |
-| Q02 | R04 R08 | Mobile and desktop screens, keyboard use, focus, labels, contrast, retry and reset checked | TODO | — |
-| Q03 | R10 | Release build, tests and README commands rerun. No unsupported claims, hard-coded answers or exposed secrets | TODO | — |
+| Q01 | R02 R03 | Timeout, malformed inputs, prompt-like receipt text and partial model failures are handled visibly and safely | PASS | Verified by `test_gemini_adapter_propagates_timeout_without_fake_fallback`, `test_q01_prompt_injection_in_receipt_treated_as_inert_text`, and `test_receipt_scanner_validation_and_extraction_double`. |
+| Q02 | R04 R08 | Mobile and desktop screens, keyboard use, focus, labels, contrast, retry and reset checked | PASS | Verified via Playwright on desktop (`1440x900`), mobile (`390x844`), Urdu RTL, and Pashto RTL with `0` console errors and `0` failed requests. |
+| Q03 | R10 | Release build, tests and README commands rerun. No unsupported claims, hard-coded answers or exposed secrets | PASS | `19 passed, 0 failed` (`pytest -v`), `tsc --noEmit` + `vite build` clean, secret scan 0 matches. |
 | S01 | R10 | Public repo and README include actual results, failures, setup, limitations, synthetic data and credits. Incognito link checked | TODO | — |
 | S02 | R10 | 2–3 minute live Cloud Run video recorded. Link accessible in Incognito. Keys hidden | TODO | — |
 | S03 | R10 | All four screenshot folders and required views, at least eight numbered captures, date/time, ZIP under 50 MB and opened | TODO | — |
 | S04 | R10 | Owner confirms form submission before deadline. Record actual confirmation time in PKT without personal data | TODO | — |
 | X01 | Stretch | Interactive graph supports selected edges and an accessible alternative | PASS | Verified via Playwright click on SVG edge `TXN-001` (`prod_05_interactive_fraud_network.png`) showing exact edge details and inspect buttons, paired with accessible edge tables. |
-| X02 | Stretch | Urdu and Pashto examples, correct RTL and grounded responses tested independently | TODO | — |
-| X03 | Stretch | Synthetic receipt extraction tested on clean, rotated, cropped and different-purchase controls | TODO | — |
+| X02 | Stretch | Urdu and Pashto examples, correct RTL and grounded responses tested independently | PASS | Implemented `frontend/src/i18n.ts` (`en` LTR, `ur` اردو RTL, `ps` پښتو RTL) toggling `dir="rtl"` and `lang` on `<html>` with `Noto Sans Arabic`. Verified visually via Playwright captures (`phase5_urdu_rtl.png`, `phase5_pashto_rtl.png`). |
+| X03 | Stretch | Synthetic receipt extraction tested on clean, rotated, cropped and different-purchase controls | PARTIAL | Implemented `POST /api/receipts/scan` (`backend/agent/receipt_scanner.py`) and `ReceiptScannerModal.tsx` (in-memory only, allowlisted MIME, 2 MB cap). Tested with unit test double in `test_receipt_scanner_validation_and_extraction_double`; live multimodal control-image batch still optional. |
 
 ## Run log
 

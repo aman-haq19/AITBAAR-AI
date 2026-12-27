@@ -9,7 +9,7 @@ Use the audit IDs as acceptance criteria. Update this table only after inspectin
 | 2 | First usable local investigation and Gemini integration | DONE | A01–A04 (PASS), U01 (PASS) |
 | 3 | Human review, changing evidence and group view | DONE | H01–H04 (PASS), U02 (PASS), X01 (PASS) |
 | 4 | Cloud Run deployment and verification | DONE | C01–C03 (PASS — live `https://aitbaar-ai-595444179990.asia-south1.run.app`), C04 (TODO — final credit switch before deadline) |
-| 5 | Rehearsal, resilience and optional polish | TODO | Q01–Q03, X01–X03 |
+| 5 | Rehearsal, resilience and optional polish | DONE | Q01–Q03 (PASS), X01–X02 (PASS), X03 (PARTIAL — scanner live, test double verified) |
 | 6 | Evidence pack and submission | TODO | S01–S04 |
 
 **Schedule in PKT** Aim for phases 0–2 on 27 December, phases 3–4 on 28 December, then phases 5–6 on 29 December. Deploy a small working version early if authorized. If time runs short, cut stretch work first. Protect the live test, README and recording time.

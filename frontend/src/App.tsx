@@ -4,17 +4,21 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
+  Download,
+  Globe,
   Info,
   Network,
   Play,
   RefreshCw,
   RotateCcw,
+  ScanLine,
   Search,
   Shield,
   ShieldCheck,
 } from 'lucide-react';
 import {
   addDeferredMerchantEvidence,
+  exportInvestigationReport,
   fetchAuditLog,
   fetchCaseDetail,
   fetchQueue,
@@ -22,10 +26,12 @@ import {
   runBatchInvestigation,
   submitHumanReview,
 } from './api';
+import { isRtl, TRANSLATIONS, type Lang } from './i18n';
 import { ConfidenceBadge, RecommendationBadge } from './components/Badges';
 import { AuditTimelineView } from './components/AuditTimelineView';
 import { CaseDetailPanel } from './components/CaseDetailPanel';
 import { LinkedGroupsView } from './components/LinkedGroupsView';
+import { ReceiptScannerModal } from './components/ReceiptScannerModal';
 import type {
   AuditEvent,
   CaseDetailResponse,
@@ -40,10 +46,19 @@ export default function App() {
   const [queue, setQueue] = useState<QueueResponse | null>(null);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>('queue');
+  const [lang, setLang] = useState<Lang>('en');
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [filter, setFilter] = useState<FilterKey>('ALL');
   const [search, setSearch] = useState('');
   const [selectedClaimId, setSelectedClaimId] = useState<string | null>(null);
   const [caseDetail, setCaseDetail] = useState<CaseDetailResponse | null>(null);
+
+  const t = TRANSLATIONS[lang];
+
+  useEffect(() => {
+    document.documentElement.dir = isRtl(lang) ? 'rtl' : 'ltr';
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   const [loadingQueue, setLoadingQueue] = useState(true);
   const [investigating, setInvestigating] = useState(false);
@@ -107,6 +122,24 @@ export default function App() {
       setError(err instanceof Error ? err.message : 'Investigation request failed.');
     } finally {
       setInvestigating(false);
+    }
+  };
+
+  const handleExportReport = async () => {
+    try {
+      const report = await exportInvestigationReport();
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aitbaar-ai-report-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setBanner('Downloaded investigation report (JSON).');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to export report.');
     }
   };
 
@@ -222,7 +255,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-sm font-bold tracking-tight text-ink">AITBAAR AI</h1>
-            <p className="text-[11px] text-muted">Fair Claim Investigation</p>
+            <p className="text-[11px] text-muted">{t.brandSubtitle}</p>
           </div>
         </div>
 
@@ -237,9 +270,9 @@ export default function App() {
             }`}
           >
             <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Claim Queue</span>
+            <span>{t.navQueue}</span>
             {stats && (
-              <span className="ml-auto rounded-full bg-surface px-2 py-0.5 font-mono text-[10px] text-ink border border-border">
+              <span className="ms-auto rounded-full bg-surface px-2 py-0.5 font-mono text-[10px] text-ink border border-border">
                 {stats.total_claims}
               </span>
             )}
@@ -255,9 +288,9 @@ export default function App() {
             }`}
           >
             <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Review Center</span>
+            <span>{t.navReview}</span>
             {stats && stats.awaiting_human_review_count > 0 && (
-              <span className="ml-auto rounded-full bg-review-soft px-2 py-0.5 font-mono text-[10px] font-bold text-review border border-review/30">
+              <span className="ms-auto rounded-full bg-review-soft px-2 py-0.5 font-mono text-[10px] font-bold text-review border border-review/30">
                 {stats.awaiting_human_review_count}
               </span>
             )}
@@ -273,9 +306,9 @@ export default function App() {
             }`}
           >
             <Network className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Linked Groups</span>
+            <span>{t.navGroups}</span>
             {stats && stats.reuse_component_count > 0 && (
-              <span className="ml-auto rounded-full bg-alert-soft px-2 py-0.5 font-mono text-[10px] font-bold text-alert border border-alert/20">
+              <span className="ms-auto rounded-full bg-alert-soft px-2 py-0.5 font-mono text-[10px] font-bold text-alert border border-alert/20">
                 {stats.reuse_component_count}
               </span>
             )}
@@ -291,18 +324,16 @@ export default function App() {
             }`}
           >
             <Activity className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Tool Activity</span>
-            <span className="ml-auto rounded-full bg-surface px-2 py-0.5 font-mono text-[10px] text-ink border border-border">
+            <span>{t.navAudit}</span>
+            <span className="ms-auto rounded-full bg-surface px-2 py-0.5 font-mono text-[10px] text-ink border border-border">
               {auditEvents.length}
             </span>
           </button>
         </nav>
 
         <div className="mt-auto hidden border-t border-border p-4 text-[11px] text-muted lg:block">
-          <p className="font-semibold text-ink">Synthetic Demo</p>
-          <p className="mt-0.5 leading-relaxed">
-            Every claim deserves a fair investigation. No real payouts, messages, or personal data.
-          </p>
+          <p className="font-semibold text-ink">{t.sidebarNoticeTitle}</p>
+          <p className="mt-0.5 leading-relaxed">{t.sidebarNoticeBody}</p>
           {queue && (
             <p className="mt-2 font-mono text-[10px] text-muted/80">
               Session: {queue.session_id}
@@ -318,7 +349,7 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-canvas px-3 py-1 text-xs font-medium text-ink">
               <Info className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-              Synthetic Demo · 30 Mock Claims
+              {t.syntheticDemo}
             </span>
             {queue && (
               <span
@@ -333,7 +364,39 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas px-2 py-1" role="group" aria-label="Language selector">
+              <Globe className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+              {(['en', 'ur', 'ps'] as Lang[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                    lang === code ? 'bg-ink text-white' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {code === 'en' ? 'EN' : code === 'ur' ? 'اردو' : 'پښتو'}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-canvas"
+            >
+              <ScanLine className="h-3.5 w-3.5 text-verified" aria-hidden="true" />
+              {t.scanReceipt}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportReport()}
+              disabled={!queue}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.exportReport}
+            </button>
             <button
               type="button"
               onClick={handleReset}
@@ -341,7 +404,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-50"
             >
               <RotateCcw className={`h-3.5 w-3.5 ${resetting ? 'animate-spin' : ''}`} aria-hidden="true" />
-              Reset Session
+              {t.resetSession}
             </button>
             <button
               type="button"
@@ -354,7 +417,7 @@ export default function App() {
               ) : (
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              {investigating ? 'Investigating...' : 'Investigate 30 claims'}
+              {investigating ? t.investigating : t.investigateBtn}
             </button>
           </div>
         </header>
@@ -392,12 +455,12 @@ export default function App() {
           {/* Computed Stats Row */}
           {stats && (
             <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-              <StatCard label="Investigated" value={`${stats.investigated_count}/${stats.total_claims}`} />
-              <StatCard label="Clear" value={String(stats.clear_count)} tone="verified" />
-              <StatCard label="Human Review" value={String(stats.review_count)} tone="review" />
-              <StatCard label="Needs Evidence" value={String(stats.needs_evidence_count)} tone="review" />
-              <StatCard label="Ineligible" value={String(stats.ineligible_count)} tone="alert" />
-              <StatCard label="Reuse Groups" value={String(stats.reuse_component_count)} tone="alert" />
+              <StatCard label={t.statInvestigated} value={`${stats.investigated_count}/${stats.total_claims}`} />
+              <StatCard label={t.statClear} value={String(stats.clear_count)} tone="verified" />
+              <StatCard label={t.statReview} value={String(stats.review_count)} tone="review" />
+              <StatCard label={t.statNeedsEv} value={String(stats.needs_evidence_count)} tone="review" />
+              <StatCard label={t.statIneligible} value={String(stats.ineligible_count)} tone="alert" />
+              <StatCard label={t.statReuseGroups} value={String(stats.reuse_component_count)} tone="alert" />
             </div>
           )}
 
@@ -547,6 +610,7 @@ export default function App() {
           )}
         </div>
       </main>
+      <ReceiptScannerModal open={scannerOpen} onClose={() => setScannerOpen(false)} />
     </div>
   );
 }
