@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Activity, Database } from 'lucide-react';
 import type { AuditEvent } from '../types';
 
@@ -15,6 +15,8 @@ const ORIGIN_META: Record<string, { label: string; cls: string }> = {
 };
 
 export const AuditTimelineView: React.FC<Props> = ({ events, modeLabel }) => {
+  const [originFilter, setOriginFilter] = useState<string>('ALL');
+
   if (events.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-surface p-10 text-center">
@@ -31,6 +33,10 @@ export const AuditTimelineView: React.FC<Props> = ({ events, modeLabel }) => {
   const detCount = events.filter((e) => !e.origin || e.origin === 'deterministic_check').length;
   const humanCount = events.filter((e) => e.origin === 'human_action').length;
   const evCount = events.filter((e) => e.origin === 'evidence_update').length;
+  const visibleEvents =
+    originFilter === 'ALL'
+      ? events
+      : events.filter((e) => (e.origin ?? 'deterministic_check') === originFilter);
 
   return (
     <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
@@ -47,22 +53,28 @@ export const AuditTimelineView: React.FC<Props> = ({ events, modeLabel }) => {
       </div>
 
       <div className="mb-4 flex flex-wrap gap-2 text-[11px] font-semibold">
-        <span className="rounded-full border border-verified/30 bg-verified-soft px-2.5 py-0.5 text-verified">
-          Model tool calls: {modelCount}
-        </span>
-        <span className="rounded-full border border-stone-300 bg-stone-100 px-2.5 py-0.5 text-ink">
-          Deterministic checks: {detCount}
-        </span>
-        <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-amber-900">
-          Evidence updates: {evCount}
-        </span>
-        <span className="rounded-full border border-review/30 bg-review-soft px-2.5 py-0.5 text-review">
-          Human actions: {humanCount}
-        </span>
+        {[
+          { key: 'ALL', label: `All (${events.length})`, cls: 'border-border bg-canvas text-ink' },
+          { key: 'model_tool_call', label: `Model tool calls: ${modelCount}`, cls: 'border-verified/30 bg-verified-soft text-verified' },
+          { key: 'deterministic_check', label: `Deterministic checks: ${detCount}`, cls: 'border-border bg-stone-100 text-ink' },
+          { key: 'evidence_update', label: `Evidence updates: ${evCount}`, cls: 'border-amber-300 bg-amber-50 text-amber-900' },
+          { key: 'human_action', label: `Human actions: ${humanCount}`, cls: 'border-review/30 bg-review-soft text-review' },
+        ].map((chip) => (
+          <button
+            key={chip.key}
+            type="button"
+            onClick={() => setOriginFilter(chip.key)}
+            className={`rounded-full border px-2.5 py-0.5 transition-opacity ${chip.cls} ${
+              originFilter === chip.key ? 'ring-2 ring-verified/50' : 'opacity-80 hover:opacity-100'
+            }`}
+          >
+            {chip.label}
+          </button>
+        ))}
       </div>
 
       <ol className="space-y-3">
-        {events.map((ev) => {
+        {visibleEvents.map((ev) => {
           const meta = ORIGIN_META[ev.origin ?? 'deterministic_check'] ?? ORIGIN_META.deterministic_check;
           return (
             <li key={ev.event_id} className="rounded-lg border border-border bg-canvas/40 p-3.5 text-xs">

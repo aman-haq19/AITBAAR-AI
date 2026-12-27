@@ -1,4 +1,6 @@
 import { Progress } from './components/Progress';
+import { BrandLogo } from './components/BrandLogo';
+import { AnalyticsPanel } from './components/AnalyticsPanel';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -8,14 +10,17 @@ import {
   Download,
   Globe,
   Info,
+  Moon,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
   RefreshCw,
   RotateCcw,
   ScanLine,
   Search,
-  Shield,
   ShieldCheck,
+  Sun,
 } from 'lucide-react';
 import {
   addDeferredMerchantEvidence,
@@ -60,13 +65,24 @@ export default function App() {
   const t = TRANSLATIONS[lang];
   const [refreshing, setRefreshing] = useState(false);
   const [warning, setWarning] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = window.localStorage.getItem('aitbaar_theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
   const request = useRef(0);
   const selected = useRef<string | null>(null);
   const labels = {
-    en: ['Claim','Merchant / date','Reward','Result','Review recommended','Awaiting action','Approved','Overridden','Claims checked','Model calls','Server checks','Warnings','Refresh data','Back to queue'],
-    ur: ['دعویٰ','کاروبار / تاریخ','انعام','نتیجہ','جائزے کی سفارش','زیرِ جائزہ','منظور شدہ','تبدیل شدہ','جانچ مکمل','ماڈل کالز','سرور کی جانچ','تنبیہات','دوبارہ لوڈ کریں','فہرست پر واپس'],
-    ps: ['غوښتنه','پلورونکی / نېټه','انعام','پایله','د ارزونې وړاندیز','د پرېکړې په تمه','منل شوي','بدل شوي','ارزول شوې غوښتنې','د ماډل غوښتنې','د سرور ارزونې','خبرتیاوې','بیا یې راواخلئ','لست ته ستنېدل']
+    en: ['Claim','Merchant / date','Reward','Result','Review recommended','Awaiting action','Approved','Overridden','Claims checked','Model calls','Server checks','Warnings','Refresh data','Back to queue','Investigation Overview','Review claims, verify evidence and identify linked activity.'],
+    ur: ['دعویٰ','کاروبار / تاریخ','انعام','نتیجہ','جائزے کی سفارش','زیرِ جائزہ','منظور شدہ','تبدیل شدہ','جانچ مکمل','ماڈل کالز','سرور کی جانچ','تنبیہات','دوبارہ لوڈ کریں','فہرست پر واپس','تحقیقاتی جائزہ','دعووں کا جائزہ لیں، ثبوت کی تصدیق کریں اور منسلک سرگرمی شناخت کریں۔'],
+    ps: ['غوښتنه','پلورونکی / نېټه','انعام','پایله','د ارزونې وړاندیز','د پرېکړې په تمه','منل شوي','بدل شوي','ارزول شوې غوښتنې','د ماډل غوښتنې','د سرور ارزونې','خبرتیاوې','بیا یې راواخلئ','لست ته ستنېدل','د څېړنې لنډیز','غوښتنې وڅېړئ، شواهد تایید کړئ او تړلي فعالیتونه ومومئ.']
   }[lang];
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem('aitbaar_theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     document.documentElement.dir = isRtl(lang) ? 'rtl' : 'ltr';
@@ -283,20 +299,31 @@ export default function App() {
   }, [queue, activeTab, filter, search]);
 
   const stats = queue?.stats;
-  if (!queue && loadingQueue) return <main className="splash"><div><div className="wordmark">AITBAAR AI</div><Progress lang={lang} stage="boot"/></div></main>;
+  if (!queue && loadingQueue) return <main className="splash"><div><div className="mb-4 flex justify-center"><BrandLogo variant="loader" size={56} tone={theme === 'dark' ? 'dark' : 'light'} /></div><div className="wordmark">AITBAAR AI</div><Progress lang={lang} stage="boot"/></div></main>;
 
   return (
     <div className="desk flex min-h-screen flex-col bg-canvas text-ink lg:flex-row">
       {/* Sidebar */}
-      <aside className="flex w-full shrink-0 flex-col border-b border-border bg-surface lg:w-64 lg:border-b-0 lg:border-r">
-        <div className="flex items-center gap-2.5 border-b border-border px-5 py-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-verified text-white shadow-sm">
-            <Shield className="h-5 w-5" aria-hidden="true" />
+      <aside className={`flex w-full shrink-0 flex-col border-b border-border bg-surface transition-all duration-200 lg:border-b-0 lg:border-r ${sidebarCollapsed ? 'lg:w-[74px]' : 'lg:w-64'}`}>
+        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-4">
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <BrandLogo variant="icon" size={34} tone="dark" />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-bold tracking-tight text-white">AITBAAR AI</h1>
+                <p className="truncate text-[11px]">{t.brandSubtitle}</p>
+              </div>
+            )}
           </div>
-          <div>
-            <h1 className="text-sm font-bold tracking-tight text-ink">AITBAAR AI</h1>
-            <p className="text-[11px] text-muted">{t.brandSubtitle}</p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            className="hidden rounded-md p-1 text-teal-100 hover:bg-white/10 lg:inline-flex"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          </button>
         </div>
 
         <nav className="flex flex-wrap gap-1 p-3 lg:flex-col" aria-label="Main navigation">
@@ -422,6 +449,15 @@ export default function App() {
             </div>
             <button
               type="button"
+              onClick={() => setTheme((cur) => (cur === 'dark' ? 'light' : 'dark'))}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-ink hover:bg-canvas"
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-muted" />}
+            </button>
+            <button
+              type="button"
               disabled={investigating || resetting || !queue} onClick={() => setScannerOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-canvas"
             >
@@ -493,16 +529,58 @@ export default function App() {
             </div>
           )}
 
-          {/* Computed Stats Row (Recommendation Counts vs Awaiting Workload clearly separated) */}
+          {/* Concise Investigation Overview header */}
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold tracking-tight text-ink">{labels[14]}</h2>
+              <p className="text-xs text-muted">{labels[15]}</p>
+            </div>
+          </div>
+
+          {/* Clickable Computed Stats Row */}
           {stats && (
-            <div className="mb-5 space-y-2">
+            <div className="mb-4 space-y-2">
               <div className="metrics">
-                <StatCard label={t.statInvestigated} value={`${stats.investigated_count}/${stats.total_claims}`} />
-                <StatCard label={t.statClear} value={String(stats.clear_count)} tone="verified" />
-                <StatCard label={labels[4]} value={String(stats.review_count)} tone="review" />
-                <StatCard label={t.statNeedsEv} value={String(stats.needs_evidence_count)} tone="review" />
-                <StatCard label={t.statIneligible} value={String(stats.ineligible_count)} tone="alert" />
-                <StatCard label={t.statReuseGroups} value={String(stats.reuse_component_count)} tone="alert" />
+                <StatCard
+                  label={t.statInvestigated}
+                  value={`${stats.investigated_count}/${stats.total_claims}`}
+                  onClick={() => { setActiveTab('queue'); setFilter('ALL'); }}
+                />
+                <StatCard
+                  label={t.statClear}
+                  value={String(stats.clear_count)}
+                  tone="verified"
+                  active={activeTab === 'queue' && filter === 'CLEAR'}
+                  onClick={() => { setActiveTab('queue'); setFilter('CLEAR'); }}
+                />
+                <StatCard
+                  label={labels[4]}
+                  value={String(stats.review_count)}
+                  tone="review"
+                  active={activeTab === 'queue' && filter === 'REVIEW'}
+                  onClick={() => { setActiveTab('queue'); setFilter('REVIEW'); }}
+                />
+                <StatCard
+                  label={t.statNeedsEv}
+                  value={String(stats.needs_evidence_count)}
+                  tone="review"
+                  active={activeTab === 'queue' && filter === 'NEEDS_EVIDENCE'}
+                  onClick={() => { setActiveTab('queue'); setFilter('NEEDS_EVIDENCE'); }}
+                />
+                <StatCard
+                  label={t.statIneligible}
+                  value={String(stats.ineligible_count)}
+                  tone="alert"
+                  active={activeTab === 'queue' && filter === 'INELIGIBLE'}
+                  onClick={() => { setActiveTab('queue'); setFilter('INELIGIBLE'); }}
+                />
+                <StatCard
+                  label={t.statReuseGroups}
+                  value={String(stats.reuse_component_count)}
+                  tone="alert"
+                  active={activeTab === 'groups'}
+                  onClick={() => setActiveTab('groups')}
+                />
               </div>
               {stats.investigated_count > 0 && (
                 <div className="workload">
@@ -512,6 +590,40 @@ export default function App() {
                 </div>
               )}
             </div>
+          )}
+
+          {/* Real-data collapsible Analytics Charts */}
+          {stats && stats.investigated_count > 0 && (
+            <AnalyticsPanel
+              stats={stats}
+              onFilterRecommendation={(rec) => {
+                setActiveTab('queue');
+                setFilter(rec);
+              }}
+              onOpenGroups={() => setActiveTab('groups')}
+              onOpenReview={() => {
+                setActiveTab('review');
+                setSearch('');
+              }}
+              labels={{
+                title: lang === 'ur' ? 'تجزیاتی خلاصہ (حقیقی ڈیٹا)' : lang === 'ps' ? 'تحلیلي لنډیز (اصلي ډیټا)' : 'Analytics Overview (Live Data)',
+                outcomeTitle: lang === 'ur' ? 'دعووں کے نتائج' : lang === 'ps' ? 'د غوښتنو پایلې' : 'Claim Outcome Distribution',
+                workflowTitle: lang === 'ur' ? 'جائزہ ورک فلو' : lang === 'ps' ? 'د بیاکتنې جریان' : 'Review Workflow Summary',
+                linksTitle: lang === 'ur' ? 'ثبوت کے روابط' : lang === 'ps' ? 'د شواهدو اړیکې' : 'Evidence Relationships',
+                clear: t.statClear,
+                review: labels[4],
+                needsEv: t.statNeedsEv,
+                ineligible: t.statIneligible,
+                awaiting: labels[5],
+                approved: labels[6],
+                overridden: labels[7],
+                reusedPairs: lang === 'ur' ? 'دوبارہ استعمال شدہ خریداریاں' : lang === 'ps' ? 'بیا کارول شوي پیرودونه' : 'Reused purchases',
+                ambigInvoices: lang === 'ur' ? 'مبہم انوائس ٹکراؤ' : lang === 'ps' ? 'مبهم انوائسونه' : 'Ambiguous invoices',
+                familyContacts: lang === 'ur' ? 'خاندانی رابطے (صفر جرمانہ)' : lang === 'ps' ? 'کورنۍ اړیکې (صفر جریمه)' : 'Shared contacts (0 penalty)',
+                show: lang === 'ur' ? 'دکھائیں' : lang === 'ps' ? 'ښودل' : 'Show',
+                hide: lang === 'ur' ? 'چھپائیں' : lang === 'ps' ? 'پټول' : 'Hide',
+              }}
+            />
           )}
 
           {/* Tab Body */}
@@ -674,7 +786,9 @@ const StatCard: React.FC<{
   label: string;
   value: string;
   tone?: 'default' | 'verified' | 'review' | 'alert';
-}> = ({ label, value, tone = 'default' }) => {
+  active?: boolean;
+  onClick?: () => void;
+}> = ({ label, value, tone = 'default', active = false, onClick }) => {
   const color =
     tone === 'verified'
       ? 'text-verified'
@@ -684,9 +798,14 @@ const StatCard: React.FC<{
       ? 'text-alert'
       : 'text-ink';
   return (
-    <div className={"metric "+tone}>
+    <button
+      type="button"
+      onClick={onClick}
+      className={`metric ${tone} ${active ? 'ring-2 ring-inset ring-verified/50 bg-verified-soft/40 rounded-lg' : ''}`}
+      aria-pressed={active}
+    >
       <p className="text-xs font-medium text-muted">{label}</p>
       <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${color}`}>{value}</p>
-    </div>
+    </button>
   );
 };

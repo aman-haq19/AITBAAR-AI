@@ -12,6 +12,7 @@ Use the audit IDs as acceptance criteria. Update this table only after inspectin
 | 5 | Rehearsal, resilience and optional polish | DONE | Q01–Q03 (PASS), X01–X02 (PASS), X03 (PARTIAL — scanner + compare live, magic-bytes checked, test doubles) |
 | 5.5 | Independent audit fixes | DONE | 28/28 pytest PASS, frontend build PASS, cross-case modal & mobile nav fixed, CI workflow added |
 | 5.6 | UI polish, loader, concurrency & localization | DONE | 35/35 pytest PASS, `phase56.patch` integrated, `Progress.tsx` + `mutation_lock` + RTL bidi + Cloud Run release |
+| 5.7 | Premium visual identity, dark mode, analytics & final polish | DONE | Custom SVG logo/favicon, CSS-variable dark mode, `AnalyticsPanel`, clickable metrics, graph zoom/reset, timeline filters |
 | 6 | Evidence pack and submission | TODO | S01–S04 |
 
 **Schedule in PKT** Aim for phases 0–2 on 27 December, phases 3–4 on 28 December, then phases 5–6 on 29 December. Deploy a small working version early if authorized. If time runs short, cut stretch work first. Protect the live test, README and recording time.

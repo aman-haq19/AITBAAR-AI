@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, ShieldAlert, Users } from 'lucide-react';
+import { ArrowRight, RotateCcw, ShieldAlert, ShieldCheck, Users, ZoomIn, ZoomOut } from 'lucide-react';
 import type { QueueResponse, RelationshipEdge } from '../types';
 import { EdgeTypeBadge } from './Badges';
 
@@ -10,6 +10,7 @@ interface Props {
 
 export const LinkedGroupsView: React.FC<Props> = ({ queue, onSelectClaim }) => {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<number>(1);
   const strongEdges = queue.edges.filter((e) => e.edge_type === 'REUSED_PURCHASE');
   const ambigEdges = queue.edges.filter((e) => e.edge_type === 'SHARED_INVOICE_AMBIGUOUS');
   const weakEdges = queue.edges.filter((e) => e.edge_type === 'SHARED_CONTACT');
@@ -56,20 +57,55 @@ export const LinkedGroupsView: React.FC<Props> = ({ queue, onSelectClaim }) => {
               Click any connecting edge to inspect the exact receipt pair and evidence strength. Accessible tables follow below.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 text-alert font-semibold">
+          <div className="flex flex-wrap items-center gap-3 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-alert">
               <span className="inline-block h-0.5 w-4 bg-alert" /> Reused Purchase (Strong)
             </span>
-            <span className="inline-flex items-center gap-1.5 text-verified font-medium">
+            <span className="inline-flex items-center gap-1.5 font-medium text-verified">
               <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-verified" /> Shared Contact (0 penalty)
             </span>
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas px-1.5 py-0.5">
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))}
+                aria-label="Zoom out graph"
+                className="rounded p-1 text-muted hover:text-ink"
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </button>
+              <span className="min-w-[38px] text-center font-mono text-[10px] text-ink">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.min(1.6, Number((z + 0.15).toFixed(2))))}
+                aria-label="Zoom in graph"
+                className="rounded p-1 text-muted hover:text-ink"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom(1)}
+                aria-label="Reset graph zoom"
+                className="rounded p-1 text-muted hover:text-ink"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border bg-canvas/50 p-2">
+        <div className="mb-3 flex items-center gap-2 rounded-lg border border-verified/30 bg-verified-soft px-3 py-2 text-xs font-medium text-verified">
+          <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Shared household contact alone is not evidence of abuse. Only verified canonical purchase reuse flags review.
+        </div>
+
+        <div className="overflow-auto rounded-lg border border-border bg-canvas/50 p-2">
           <svg
             viewBox="0 0 680 265"
-            className="mx-auto w-full max-w-[680px]"
+            className="mx-auto transition-transform duration-200"
+            style={{ width: `${Math.round(zoom * 100)}%`, maxWidth: 'none', minWidth: '520px' }}
             role="img"
             aria-label="Comparison graph of reused purchases and shared household contacts"
           >

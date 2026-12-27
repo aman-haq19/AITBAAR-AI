@@ -3,16 +3,36 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AITBAAR AI — Claim Investigation Desk</title>
+    <title>AITBAAR AI — Fair Claim Investigation</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#0B3B3A" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('aitbaar_theme');
+          var dark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap"
-      rel="stylesheet" media="print" onload="this.media='all'"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
   </head>
   <body class="bg-canvas text-ink antialiased">
-    <div id="root"><div role="status" style="display:grid;place-items:center;min-height:100vh;letter-spacing:.2em;font:bold 15px system-ui;background:#f3f7f6;color:#103c3b">AITBAAR AI</div></div>
+    <div id="root">
+      <div
+        role="status"
+        style="display:grid;place-items:center;min-height:100vh;letter-spacing:.2em;font:700 14px system-ui;background:var(--bg-canvas,#f5f8fa);color:var(--text-primary,#0b3b3a)"
+      >
+        AITBAAR AI
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

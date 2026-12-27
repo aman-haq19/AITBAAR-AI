@@ -7,7 +7,7 @@
 - **Author:** Aman Ul Haq
 - **Category:** Category 3 — AI Agents for Trust and Support
 - **Challenge:** Example B — Claim Fraud Agent
-- **Status:** Phase 5.6 complete & verified · `35/35` pytest PASS · Live on Google Cloud Run
+- **Status:** Phase 5.7 complete & verified · Custom logo, dark mode, analytics & zoomable network · `35/35` pytest PASS · Live on Google Cloud Run
 - **Live Public URL:** https://aitbaar-ai-595444179990.asia-south1.run.app *(Region: `asia-south1`)*
 
 ---
