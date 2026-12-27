@@ -57,15 +57,16 @@ Append a dated entry per check group. Include the current revision or working-tr
 | R06 · 2026-12-27 PKT | A02 conditional follow-up & Playwright local verification | `.\.venv\Scripts\pytest.exe -v` + `capture_local_and_verify.py http://127.0.0.1:8000` | **PASS** — `14 passed, 0 failed` (1.32s). `11` local screenshots captured in `evidence_private/.../2-build/`; `CONSOLE_ERRORS=0`, `FAILED_REQUESTS=0`. |
 | R07 · 2026-12-27 PKT | Phase 4 Cloud Run deployment & live verification | `gcloud.cmd run deploy aitbaar-ai --source . --region asia-south1 --project gdp-event-ofxuwf ...` + `capture_local_and_verify.py https://aitbaar-ai-595444179990.asia-south1.run.app` | **PASS** — Revision `aitbaar-ai-00001-k9z` serving 100% traffic. `/api/health` returned `mode=gemini`, `gemini_model=gemini-3.5-flash-lite`. `11` live production screenshots captured in `evidence_private/.../4-app/`; `CONSOLE_ERRORS=0`, `FAILED_REQUESTS=0`, `5` live Vertex AI tool calls observed (`prod_06_ai_tool_activity.png`). |
 | R08 · 2026-12-27 PKT | Phase 5.5 independent audit fixes & regression suite | `.\.venv\Scripts\pytest.exe -v` + `cd frontend && npm.cmd run typecheck && npm.cmd run build` | **PASS** — `28 passed, 0 failed` (4.01s). Fixed model verdict leakage, `PENDING`/`VOIDED` eligibility, invoice mismatch conflict, honest `execution_status`, atomic review/idempotency `409`, evidence overwrite guard, cross-case confirmation bug, mobile nav wrap, receipt magic-bytes + `POST /api/receipts/compare`, full JSON history export, and offline GitHub Actions CI. |
+| R09 · 2026-12-27 PKT | Phase 5.6 patch integration, concurrency locks & UI upgrade | `.\.venv\Scripts\python.exe -m pytest -q` + `npm.cmd run typecheck && npm.cmd run build` | **PASS** — `35 passed, 0 failed` (6.33s). Applied `phase56.patch` cleanly (`Progress.tsx`, animated loader & timer, unified metric strip, `prefers-reduced-motion`, RTL bidi isolation, short `#C99` & imperative verdict blocking, clean `CLEAR` labels in Urdu/Pashto, stale case-fetch token guard, keyboard row selection). Added per-session `mutation_lock` for concurrent review/evidence safety. |
 
 ## Resume checkpoint
 
-- **Current phase:** **Phase 5.5 audit fixes verified & deployed** (rollback revision recorded: `aitbaar-ai-00002-6df`).
+- **Current phase:** **Phase 5.6 verified locally & deploying to Cloud Run** (rollback revision: `aitbaar-ai-00003-klg`).
 - **Live Public URL:** `https://aitbaar-ai-595444179990.asia-south1.run.app` (`asia-south1`, `gdp-event-ofxuwf`, `gemini-3.5-flash-lite`)
-- **Automated Tests:** `28 passed, 0 failed` (`pytest -v`), `tsc --noEmit` + `vite build` clean.
-- **Known Limitations:** In-memory session storage is bounded (`max_sessions=200`) but does not persist across Cloud Run container cold starts/multi-instance scaling without an external durable DB (left unprovisioned to avoid paid infrastructure). Manual desktop captures with OS date/time remain the owner's responsibility.
+- **Automated Tests:** `35 passed, 0 failed` (`pytest -q`), `tsc --noEmit` + `vite build` clean.
+- **Known Limitations:** Process-local in-memory session storage (`max_sessions=200`) does not persist across Cloud Run restarts or multiple instances without an external durable DB. Deterministic rules-based reinvestigation (`C012`) is explicitly labeled `Local verification · Rules-based reinvestigation`.
 - **Next 3 concrete actions:**
-  1. Verify the new Cloud Run revision in a fresh Playwright run (`C014->C013` confirmation reset, mobile 4-tab wrap, provenance badges).
+  1. Verify deployed Cloud Run revision via Playwright at `360`, `390`, `768`, and `1440px` (`C007`, `C012`, `C014->C013`, RTL, no overflow, 0 console errors).
   2. Record the 2–3 minute competition demo video on the live public URL.
   3. Package `BuildSprint_AmanUlHaq_Category3.zip` (< 50 MB) and submit via the official form only after Aman's explicit approval.
 

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Progress } from './components/Progress';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -57,6 +58,15 @@ export default function App() {
   const [caseDetail, setCaseDetail] = useState<CaseDetailResponse | null>(null);
 
   const t = TRANSLATIONS[lang];
+  const [refreshing, setRefreshing] = useState(false);
+  const [warning, setWarning] = useState(false);
+  const request = useRef(0);
+  const selected = useRef<string | null>(null);
+  const labels = {
+    en: ['Claim','Merchant / date','Reward','Result','Review recommended','Awaiting action','Approved','Overridden','Claims checked','Model calls','Server checks','Warnings','Refresh data','Back to queue'],
+    ur: ['دعویٰ','کاروبار / تاریخ','انعام','نتیجہ','جائزے کی سفارش','زیرِ جائزہ','منظور شدہ','تبدیل شدہ','جانچ مکمل','ماڈل کالز','سرور کی جانچ','تنبیہات','دوبارہ لوڈ کریں','فہرست پر واپس'],
+    ps: ['غوښتنه','پلورونکی / نېټه','انعام','پایله','د ارزونې وړاندیز','د پرېکړې په تمه','منل شوي','بدل شوي','ارزول شوې غوښتنې','د ماډل غوښتنې','د سرور ارزونې','خبرتیاوې','بیا یې راواخلئ','لست ته ستنېدل']
+  }[lang];
 
   useEffect(() => {
     document.documentElement.dir = isRtl(lang) ? 'rtl' : 'ltr';
@@ -91,45 +101,69 @@ export default function App() {
     void loadQueueAndAudit();
   }, [loadQueueAndAudit]);
 
-  const openClaim = useCallback(async (claimId: string) => {
-    setSelectedClaimId(claimId);
-    setActiveTab('queue');
+  const readCase = useCallback(async (id: string) => {
+    const token = ++request.current;
     setLoadingCase(true);
     setCaseError(null);
     try {
-      const detail = await fetchCaseDetail(claimId);
-      setCaseDetail(detail);
+      const detail = await fetchCaseDetail(id);
+      if (request.current === token) setCaseDetail(detail);
     } catch (err) {
-      setCaseError(err instanceof Error ? err.message : 'Failed to load case details.');
+      if (request.current === token) setCaseError(err instanceof Error ? err.message : 'Failed to load case details.');
     } finally {
-      setLoadingCase(false);
+      if (request.current === token) setLoadingCase(false);
     }
   }, []);
+
+  const openClaim = useCallback(async (claimId: string) => {
+    selected.current = claimId;
+    setSelectedClaimId(claimId);
+    setActiveTab(tab => tab === 'review' ? 'review' : 'queue');
+    setCaseDetail(null);
+    const pending = readCase(claimId);
+    if (window.innerWidth < 1024) requestAnimationFrame(() => document.getElementById('detail')?.scrollIntoView({block:'start'}));
+    await pending;
+  }, [readCase]);
+
+  const closeCase = () => {
+    request.current++;
+    selected.current = null;
+    setSelectedClaimId(null);
+    setLoadingCase(false);
+    setCaseDetail(null);
+    setCaseError(null);
+  };
 
   const handleInvestigate = async () => {
     setInvestigating(true);
     setError(null);
     setBanner(null);
+    setWarning(false);
     try {
       const res = await runBatchInvestigation();
-      setBanner(
-        `Investigated ${res.investigated_count} claims with ${res.tool_events.length} read-only tool calls (${res.error_count} errors).`
-      );
+      setRefreshing(true);
+      setWarning(res.error_count > 0 || res.execution_status === 'degraded' || res.execution_status === 'live_no_tools');
+      const model = res.model_tool_call_count ?? res.tool_events.filter(e=>e.origin==='model_tool_call').length;
+      const checks = res.deterministic_check_count ?? res.tool_events.filter(e=>e.origin==='deterministic_check').length;
+      setBanner([`${labels[8]} · ${res.investigated_count}`, `${labels[9]} · ${model}`, `${labels[10]} · ${checks}`,
+        res.error_count ? `${labels[11]} · ${res.error_count}` : ''].filter(Boolean).join('   /   '));
       await loadQueueAndAudit();
-      if (selectedClaimId) {
-        const detail = await fetchCaseDetail(selectedClaimId);
-        setCaseDetail(detail);
-      } else {
-        await openClaim('C001');
+      const id = selected.current ?? res.assessments[0]?.claim_id;
+      if (id) {
+        selected.current = id;
+        setSelectedClaimId(id);
+        await readCase(id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Investigation request failed.');
     } finally {
+      setRefreshing(false);
       setInvestigating(false);
     }
   };
 
   const handleExportReport = async () => {
+    setWarning(false);
     try {
       const report = await exportInvestigationReport();
       const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
@@ -151,12 +185,13 @@ export default function App() {
     setResetting(true);
     setError(null);
     setBanner(null);
+    setWarning(false);
     try {
       const q = await resetDemoSession();
       setQueue(q);
       setAuditEvents([]);
-      setCaseDetail(null);
-      setSelectedClaimId(null);
+      closeCase();
+      setActiveTab('queue');
       setFilter('ALL');
       setSearch('');
       setBanner('Demo session reset cleanly. Only your isolated session was affected.');
@@ -171,12 +206,12 @@ export default function App() {
     setSubmittingAction(true);
     setError(null);
     setBanner(null);
+    setWarning(false);
     try {
       const res = await addDeferredMerchantEvidence(claimId);
       setBanner(`Evidence added for ${claimId}. Reinvestigated: ${res.change_summary}`);
       await loadQueueAndAudit();
-      const detail = await fetchCaseDetail(claimId);
-      setCaseDetail(detail);
+      if (selected.current === claimId) await readCase(claimId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add merchant evidence.');
     } finally {
@@ -193,6 +228,7 @@ export default function App() {
     setSubmittingAction(true);
     setError(null);
     setBanner(null);
+    setWarning(false);
     try {
       const idempotencyKey = `${claimId}-${action}-r${expectedRevision}-${Date.now()}`;
       const res = await submitHumanReview(claimId, {
@@ -207,8 +243,7 @@ export default function App() {
           : `Recorded simulated ${action} on ${claimId} (Rev ${expectedRevision}).`
       );
       await loadQueueAndAudit();
-      const detail = await fetchCaseDetail(claimId);
-      setCaseDetail(detail);
+      if (selected.current === claimId) await readCase(claimId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to record review action.');
     } finally {
@@ -248,9 +283,10 @@ export default function App() {
   }, [queue, activeTab, filter, search]);
 
   const stats = queue?.stats;
+  if (!queue && loadingQueue) return <main className="splash"><div><div className="wordmark">AITBAAR AI</div><Progress lang={lang} stage="boot"/></div></main>;
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink lg:flex-row">
+    <div className="desk flex min-h-screen flex-col bg-canvas text-ink lg:flex-row">
       {/* Sidebar */}
       <aside className="flex w-full shrink-0 flex-col border-b border-border bg-surface lg:w-64 lg:border-b-0 lg:border-r">
         <div className="flex items-center gap-2.5 border-b border-border px-5 py-4">
@@ -368,7 +404,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="actions flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas px-2 py-1" role="group" aria-label="Language selector">
               <Globe className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
               {(['en', 'ur', 'ps'] as Lang[]).map((code) => (
@@ -386,7 +422,7 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => setScannerOpen(true)}
+              disabled={investigating || resetting || !queue} onClick={() => setScannerOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-canvas"
             >
               <ScanLine className="h-3.5 w-3.5 text-verified" aria-hidden="true" />
@@ -395,7 +431,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => void handleExportReport()}
-              disabled={!queue}
+              disabled={!queue || investigating || submittingAction || resetting}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -404,7 +440,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleReset}
-              disabled={resetting || investigating || loadingQueue}
+              disabled={resetting || investigating || loadingQueue || submittingAction || !queue}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-50"
             >
               <RotateCcw className={`h-3.5 w-3.5 ${resetting ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -413,7 +449,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleInvestigate}
-              disabled={investigating || loadingQueue}
+              disabled={investigating || loadingQueue || resetting || submittingAction || !queue}
               className="inline-flex items-center gap-1.5 rounded-lg bg-verified px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800 disabled:opacity-60"
             >
               {investigating ? (
@@ -439,15 +475,16 @@ export default function App() {
                 onClick={loadQueueAndAudit}
                 className="font-semibold underline"
               >
-                Retry
+                {labels[12]}
               </button>
             </div>
           )}
 
-          {banner && (
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-verified/30 bg-verified-soft px-4 py-2.5 text-xs font-medium text-verified">
+          {investigating && <Progress lang={lang} stage={refreshing ? 'refresh' : 'run'}/>}
+          {!investigating && banner && (
+            <div role="status" className={'notice '+(warning ? 'warn' : '')}>
               <span className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {warning ? <AlertTriangle size={16}/> : <CheckCircle2 size={16}/>}
                 {banner}
               </span>
               <button type="button" onClick={() => setBanner(null)} className="text-verified/70 hover:text-verified">
@@ -459,21 +496,20 @@ export default function App() {
           {/* Computed Stats Row (Recommendation Counts vs Awaiting Workload clearly separated) */}
           {stats && (
             <div className="mb-5 space-y-2">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              <div className="metrics">
                 <StatCard label={t.statInvestigated} value={`${stats.investigated_count}/${stats.total_claims}`} />
                 <StatCard label={t.statClear} value={String(stats.clear_count)} tone="verified" />
-                <StatCard label={`${t.statReview} Rec.`} value={String(stats.review_count)} tone="review" />
+                <StatCard label={labels[4]} value={String(stats.review_count)} tone="review" />
                 <StatCard label={t.statNeedsEv} value={String(stats.needs_evidence_count)} tone="review" />
                 <StatCard label={t.statIneligible} value={String(stats.ineligible_count)} tone="alert" />
                 <StatCard label={t.statReuseGroups} value={String(stats.reuse_component_count)} tone="alert" />
               </div>
               {stats.investigated_count > 0 && (
-                <p className="text-[11px] text-muted">
-                  <strong className="text-ink">Awaiting human action: {stats.awaiting_human_review_count}</strong>{' '}
-                  ({stats.review_count} REVIEW + {stats.needs_evidence_count} NEEDS_EVIDENCE +{' '}
-                  {stats.ineligible_count} INELIGIBLE recommended before reviewer actions;{' '}
-                  {stats.approved_count} Approved, {stats.overridden_count} Overridden).
-                </p>
+                <div className="workload">
+                  <button onClick={()=>{setActiveTab('review');setSearch('');}}>{labels[5]} <b>{stats.awaiting_human_review_count}</b> ↗</button>
+                  <span>{labels[6]} <b>{stats.approved_count}</b></span>
+                  <span>{labels[7]} <b>{stats.overridden_count}</b></span>
+                </div>
               )}
             </div>
           )}
@@ -498,12 +534,12 @@ export default function App() {
                 <div className="rounded-xl border border-border bg-surface shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3.5">
                     <div className="relative flex-1 min-w-[180px]">
-                      <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
+                      <Search className="absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
                       <input
                         type="text"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder={t.searchPlaceholder}
+                        aria-label={t.searchPlaceholder} placeholder={t.searchPlaceholder}
                         className="w-full rounded-lg border border-border bg-canvas/60 py-1.5 ps-8 pe-3 text-xs text-ink placeholder:text-muted focus:border-verified focus:outline-none"
                       />
                     </div>
@@ -534,14 +570,14 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="max-h-[68vh] overflow-y-auto">
+                  <div className="claim-list max-h-[68vh] overflow-y-auto">
                     <table className="w-full text-left text-xs">
                       <thead className="sticky top-0 z-10 border-b border-border bg-canvas/95 text-[11px] uppercase tracking-wider text-muted backdrop-blur">
                         <tr>
-                          <th className="px-3.5 py-2.5">Claim</th>
-                          <th className="px-3.5 py-2.5">Merchant / Date</th>
-                          <th className="px-3.5 py-2.5 text-right">Reward</th>
-                          <th className="px-3.5 py-2.5">Result</th>
+                          <th className="px-3.5 py-2.5">{labels[0]}</th>
+                          <th className="px-3.5 py-2.5">{labels[1]}</th>
+                          <th className="px-3.5 py-2.5 text-right">{labels[2]}</th>
+                          <th className="px-3.5 py-2.5">{labels[3]}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
@@ -557,6 +593,9 @@ export default function App() {
                             return (
                               <tr
                                 key={c.claim_id}
+                                tabIndex={0}
+                                aria-selected={selected}
+                                onKeyDown={e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); void openClaim(c.claim_id); } }}
                                 onClick={() => openClaim(c.claim_id)}
                                 className={`cursor-pointer transition-colors ${
                                   selected ? 'bg-verified-soft/70' : 'hover:bg-canvas/70'
@@ -605,19 +644,17 @@ export default function App() {
               </div>
 
               {/* Right: Case Detail Panel */}
-              <div className="lg:col-span-5">
-                <CaseDetailPanel
+              <div id="detail" className="min-w-0 lg:col-span-5">
+                {selectedClaimId && <button className="mb-3 text-xs font-semibold text-verified lg:hidden" onClick={()=>document.querySelector('.claim-list')?.scrollIntoView()}>{labels[13]}</button>}
+                <CaseDetailPanel key={activeTab+'-'+selectedClaimId}
                   detail={caseDetail}
                   loading={loadingCase}
                   error={caseError}
-                  submittingAction={submittingAction}
+                  submittingAction={submittingAction || investigating || resetting}
                   onSelectClaim={openClaim}
                   onAddEvidence={handleAddEvidence}
                   onSubmitReview={handleSubmitReview}
-                  onClose={() => {
-                    setSelectedClaimId(null);
-                    setCaseDetail(null);
-                  }}
+                  onClose={closeCase}
                 />
               </div>
             </div>
@@ -647,8 +684,8 @@ const StatCard: React.FC<{
       ? 'text-alert'
       : 'text-ink';
   return (
-    <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-sm">
-      <p className="text-[11px] font-medium uppercase tracking-wider text-muted">{label}</p>
+    <div className={"metric "+tone}>
+      <p className="text-xs font-medium text-muted">{label}</p>
       <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${color}`}>{value}</p>
     </div>
   );

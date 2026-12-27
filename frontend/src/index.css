@@ -32,3 +32,74 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #b8b4a8;
 }
+/* Investigation desk: compact status, persistent navigation and keyboard focus. */
+.desk,.splash{background:#f2f6f5}
+.desk :focus-visible{outline:3px solid #0c9488;outline-offset:2px}
+.desk button:disabled{cursor:wait}
+.desk aside>div:first-child{background:#103c3b;color:white;min-height:76px}
+.desk aside h1{color:#fff;letter-spacing:.12em}
+.desk aside h1+p{color:#c5dedb}
+.desk aside nav button{min-height:43px}
+.desk aside nav button.bg-verified-soft{background:#dcf5ed;color:#105752;box-shadow:inset 3px 0 #0f766e}
+.desk header{min-height:76px}
+.actions>button{min-height:38px}
+.desk table th{letter-spacing:.05em}
+.desk tbody tr[aria-selected=true]{box-shadow:inset 3px 0 #0f766e}
+.desk tbody tr[aria-selected=false]:hover{background:#f0f8f6}
+.desk .claim-list{scroll-padding-top:44px}
+.metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:white;border:1px solid #dbe4e1;border-radius:16px;box-shadow:0 2px 5px #17383406;padding:14px 0}
+.metric{padding:0 16px;border-inline-start:1px solid #e6edea;display:flex;flex-direction:column;justify-content:space-between}
+.metric:first-child{border:0}
+.metric p+p{font:600 1.45rem/1.3 Inter,system-ui,sans-serif;letter-spacing:-.035em;font-variant-numeric:tabular-nums;direction:ltr;text-align:match-parent}
+.metric p:first-child:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:6px;background:#526381}
+.verified p:first-child:before{background:#0e9481}
+.review p:first-child:before{background:#d68b28}
+.alert p:first-child:before{background:#d65352}
+.workload,.notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:12px;color:#48605e}
+.workload button{color:#07655e;padding:4px 0;font-weight:600}
+.workload b{font-variant-numeric:tabular-nums}
+.notice{margin-bottom:16px;justify-content:space-between;background:#e3f6ef;color:#105d52;border-radius:10px;padding:11px 14px;border:1px solid #bfdfd6;font-weight:500}
+.notice.warn{color:#854a08;background:#fff7e8;border-color:#f3d594}
+.notice svg{flex-shrink:0}
+.splash{min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 15%,#d9f2eb,transparent 65%),#f3f7f6}
+.splash>div{width:min(92vw,430px)}
+.wordmark{text-align:center;font:800 15px system-ui;letter-spacing:.2em;color:#0d504b;margin-bottom:22px}
+.progress-card{display:flex;gap:16px;align-items:center;padding:19px 22px;background:#103c3b;color:white;border-radius:16px;box-shadow:0 6px 16px #0b464013;margin-bottom:18px;font-size:14px}
+.progress-card.boot{padding:28px}
+.progress-card p{font-size:12px;color:#c5e1dc;margin:4px 0 12px}
+.progress-card .mark{display:grid;place-items:center;height:48px;width:48px;flex:none;color:#94f2d7;border-radius:15px;background:#1b5552}
+.track{height:4px;background:#37605f;border-radius:9px;overflow:hidden}
+.track:after{display:block;content:'';height:100%;width:42%;border-radius:9px;background:linear-gradient(90deg,#4cd4bb,#befae2);animation:travel 1.55s ease-in-out infinite alternate}
+@keyframes travel{to{transform:translateX(138%)}}
+[dir=rtl] .track{direction:ltr}
+[dir=rtl] .metric p+p{text-align:right}
+[dir=rtl] .desk table{text-align:right}
+[dir=rtl] .desk .font-mono{unicode-bidi:isolate;direction:ltr}
+@media(min-width:1024px){.desk aside{height:100dvh;position:sticky;top:0;overflow:auto}.desk aside nav{padding-top:22px}.desk aside nav button{font-size:13px}}
+@media(max-width:1250px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}.metric:nth-child(4){border:0}}
+@media(max-width:700px){
+ .desk aside>div:first-child{min-height:58px;padding:10px 15px}
+ .desk nav{display:grid;grid-template-columns:1fr 1fr;padding:7px}
+ .desk nav button{padding:6px 8px;gap:6px;min-width:0}
+ .desk header,.desk main>div{padding:12px}
+ .actions{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .actions>button,.actions>div{justify-content:center}
+ .actions>button:last-child{grid-column:1/-1;min-height:42px}
+ .actions [aria-label] button{padding:7px}
+ .metric{padding:0 9px}
+ .metric p:first-child{font-size:11px}
+ .metric p+p{font-size:19px}
+ .progress-card{padding:16px;gap:10px}
+ .progress-card .mark{display:none}
+ .workload{gap:6px 10px;font-size:11px}
+ .claim-list table,.claim-list tbody{display:block}
+ .claim-list table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .claim-list tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:10px 12px;gap:5px}
+ .claim-list td{display:block;padding:0;overflow-wrap:anywhere}
+ .claim-list td:nth-child(2){grid-row:2;grid-column:1}
+ .claim-list td:nth-child(3){grid-row:2;grid-column:2;align-self:center}
+ .claim-list td:nth-child(4){grid-row:1;grid-column:2}
+ .claim-list td:last-child>div{align-items:flex-end}
+ #detail{scroll-margin-top:10px;overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:reduce){.desk *,.track:after{animation:none!important;transition:none!important}.track:after{width:42%;margin:auto}}

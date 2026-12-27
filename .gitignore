@@ -36,6 +36,9 @@ credentials*.json
 adc*.json
 FIRST_PROMPT.md
 AITBAAR_AI_Phase_5_5.md
+ANTIGRAVITY.md
+phase56.patch
+previews/
 
 # Local runtime / DB
 *.db

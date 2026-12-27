@@ -48,6 +48,7 @@ class SessionState:
     last_model_tool_call_count: int = 0
     last_deterministic_check_count: int = 0
     last_rejected_notes: list[str] = field(default_factory=list)
+    mutation_lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
 
 
 class SessionStore:

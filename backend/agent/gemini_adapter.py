@@ -51,7 +51,7 @@ SYSTEM_INSTRUCTION = (
 )
 
 _FORBIDDEN_FINAL_VERDICTS = re.compile(
-    r"\b(approved|rejected|disapproved|denied|proven\s+fraud|confirmed\s+fraud|guilty)\b",
+    r"\b(approve|approved|reject|rejected|disapprove|disapproved|deny|denied|proven\s+fraud|confirmed\s+fraud|guilty)\b",
     re.IGNORECASE,
 )
 _FAMILY_BLAME_PATTERN = re.compile(
@@ -245,13 +245,9 @@ def validate_claim_note(
         if linked_claim and linked_claim.receipt.claimed_transaction_id:
             # Only allow linked claim's txn when linked via a strong/ambiguous edge
             has_non_weak = any(
-                edges_by_id.get(eid) is not None
-                and edges_by_id[eid].adverse_weight is not False
-                or (
-                    edges_by_id.get(eid) is not None
-                    and edges_by_id[eid].edge_type.value == "SHARED_INVOICE_AMBIGUOUS"
-                    and (edges_by_id[eid].claim_a == linked_cid or edges_by_id[eid].claim_b == linked_cid)
-                )
+                (link := edges_by_id.get(eid)) is not None
+                and {link.claim_a, link.claim_b} == {assessment.claim_id, linked_cid}
+                and (link.adverse_weight or link.edge_type.value == "SHARED_INVOICE_AMBIGUOUS")
                 for eid in assessment.related_edge_ids
             )
             if has_non_weak:
@@ -262,8 +258,10 @@ def validate_claim_note(
             return False, f"Blocked unverified/unscoped transaction reference '{token}' for {assessment.claim_id}."
 
     # 3. Validate every referenced offer clause ID (blocks fabricated #C99)
-    for clause_ref in re.findall(r"\bOFFER-[A-Z0-9-]+#C[0-9A-Z]+\b", clean.upper()):
-        if clause_ref not in {cid.upper() for cid in fetched_clause_ids}:
+    allowed_clauses = {cid.upper() for cid in fetched_clause_ids}
+    short_refs = {cid[cid.index("#"):] for cid in allowed_clauses if "#" in cid}
+    for clause_ref in re.findall(r"(?:\bOFFER-[A-Z0-9-]+)?#C[0-9A-Z]+\b", clean.upper()):
+        if clause_ref not in allowed_clauses and clause_ref not in short_refs:
             return False, f"Blocked fabricated/unfetched clause reference '{clause_ref}'."
 
     # 4. Reject notes blaming a CLEAR household-contact claim for fraud/suspicion

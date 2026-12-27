@@ -547,6 +547,15 @@ def submit_human_review(
 ) -> ReviewActionResponse:
     """Simulated human review action with strict revision, reason, and idempotency checks."""
     session = _resolve_session(x_session_id)
+    with session.mutation_lock:
+        return _submit_human_review_locked(session, claim_id, payload)
+
+
+def _submit_human_review_locked(
+    session: SessionState,
+    claim_id: str,
+    payload: ReviewActionRequest,
+) -> ReviewActionResponse:
     if claim_id not in session.bundle.claims:
         raise HTTPException(status_code=404, detail=f"Claim '{claim_id}' not found.")
 

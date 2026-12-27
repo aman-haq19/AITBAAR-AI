@@ -195,3 +195,19 @@ def test_export_report_includes_history_and_no_session_credential() -> None:
     assert body["stats"]["clear_count"] == 21
     assert body["stats"]["review_count"] == 7
     assert body["stats"]["awaiting_human_review_count"] == 9
+
+
+@pytest.mark.parametrize("note, expected", [
+    ("See #C99.", False),
+    ("Reject this family because they share a phone.", False),
+    ("Approve this claim now.", False),
+    ("Shared contact alone has zero adverse weight under #C4.", True),
+])
+def test_short_clause_and_imperative_verdict(note: str, expected: bool) -> None:
+    session = SessionStore().get_or_create()
+    outcome, tools = run_deterministic_verification(session)
+    valid, _ = validate_claim_note(
+        note, outcome.assessments["C007"], session,
+        {edge.edge_id: edge for edge in outcome.edges}, tools.fetched_clause_ids,
+    )
+    assert valid is expected

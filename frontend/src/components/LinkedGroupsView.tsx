@@ -29,7 +29,7 @@ export const LinkedGroupsView: React.FC<Props> = ({ queue, onSelectClaim }) => {
   }
 
   // Compute node positions for the interactive SVG comparison diagram
-  const reuseAccounts = queue.reuse_components[0]?.account_ids ?? [];
+  const reuseAccounts = Array.from(new Set(queue.reuse_components.flatMap(c => c.account_ids)));
   const reuseCoords: Record<string, { x: number; y: number }> = {};
   reuseAccounts.forEach((acc, idx) => {
     const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / Math.max(reuseAccounts.length, 1);
@@ -71,13 +71,13 @@ export const LinkedGroupsView: React.FC<Props> = ({ queue, onSelectClaim }) => {
             viewBox="0 0 680 265"
             className="mx-auto w-full max-w-[680px]"
             role="img"
-            aria-label="Comparison graph of reused purchase group versus cleared household family"
+            aria-label="Comparison graph of reused purchases and shared household contacts"
           >
             <text x="165" y="28" textAnchor="middle" className="fill-alert text-[12px] font-bold">
-              Purchase Reuse Group ({reuseAccounts.length} accounts · REVIEW)
+              Purchase Reuse ({reuseAccounts.length} accounts)
             </text>
             <text x="515" y="28" textAnchor="middle" className="fill-verified text-[12px] font-bold">
-              Shared Household Contact ({familyAccounts.length} accounts · CLEAR)
+              Shared Household Contact ({familyAccounts.length} accounts)
             </text>
             <line x1="340" y1="22" x2="340" y2="245" stroke="#E2E0D8" strokeDasharray="4 4" />
 
