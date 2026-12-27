@@ -348,6 +348,7 @@ def add_case_evidence(
         new_txn = deferred.transaction
         claim.receipt.branch_id = deferred.receipt_branch_id
         claim.receipt.claimed_transaction_id = new_txn.transaction_id
+        claim.receipt.format_variant = "branch_confirmed_update"
         description = deferred.description
         update_source = new_txn.source
     else:

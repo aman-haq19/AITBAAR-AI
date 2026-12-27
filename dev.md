@@ -6,9 +6,9 @@ Use the audit IDs as acceptance criteria. Update this table only after inspectin
 | --- | --- | --- | --- |
 | 0 | Workspace, plan and capture checklist | DONE | P00 (PASS) |
 | 1 | Working data and verification engine | DONE | D01–D05 (PASS) |
-| 2 | First usable local investigation and Gemini integration | DONE | A01 (PASS), A02 (PARTIAL), A03 (PASS), A04 (PASS — `gemini-3.5-flash-lite` live), U01 (PARTIAL — browser check pending) |
-| 3 | Human review, changing evidence and group view | DONE | H01–H04 (PASS), U02 (PARTIAL — browser check pending), X01 (PARTIAL — SVG graph + tables) |
-| 4 | Cloud Run deployment and verification | TODO | C01–C04 |
+| 2 | First usable local investigation and Gemini integration | DONE | A01–A04 (PASS), U01 (PASS) |
+| 3 | Human review, changing evidence and group view | DONE | H01–H04 (PASS), U02 (PASS), X01 (PASS) |
+| 4 | Cloud Run deployment and verification | DONE | C01–C03 (PASS — live `https://aitbaar-ai-595444179990.asia-south1.run.app`), C04 (TODO — final credit switch before deadline) |
 | 5 | Rehearsal, resilience and optional polish | TODO | Q01–Q03, X01–X03 |
 | 6 | Evidence pack and submission | TODO | S01–S04 |
 

@@ -164,31 +164,31 @@ export const CaseDetailPanel: React.FC<Props> = ({
           </div>
           <dl className="space-y-1.5 text-xs">
             <div className="flex justify-between gap-2">
-              <dt className="text-muted">Merchant</dt>
-              <dd className="font-medium text-ink">{claim.receipt.raw_merchant_name}</dd>
+              <dt className="shrink-0 text-muted">Merchant</dt>
+              <dd className="text-right font-medium text-ink">{claim.receipt.raw_merchant_name}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-muted">Branch ID</dt>
-              <dd className={`font-mono ${claim.receipt.branch_id ? 'text-ink' : 'font-semibold text-review'}`}>
+              <dt className="shrink-0 text-muted">Branch ID</dt>
+              <dd className={`text-right font-mono ${claim.receipt.branch_id ? 'text-ink' : 'font-semibold text-review'}`}>
                 {claim.receipt.branch_id ?? 'MISSING'}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-muted">Invoice (raw)</dt>
-              <dd className="font-mono text-ink">{claim.receipt.raw_invoice_text}</dd>
+              <dt className="shrink-0 text-muted">Invoice (raw)</dt>
+              <dd className="text-right font-mono text-ink">{claim.receipt.raw_invoice_text}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-muted">Amount</dt>
-              <dd className="font-mono tabular-nums text-ink">{claim.receipt.raw_amount_text}</dd>
+              <dt className="shrink-0 text-muted">Amount</dt>
+              <dd className="text-right font-mono tabular-nums text-ink">{claim.receipt.raw_amount_text}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-muted">Purchase date</dt>
-              <dd className="font-mono tabular-nums text-ink">{claim.receipt.declared_purchase_date}</dd>
+              <dt className="shrink-0 text-muted">Purchase date</dt>
+              <dd className="text-right font-mono tabular-nums text-ink">{claim.receipt.declared_purchase_date}</dd>
             </div>
             {claim.receipt.format_variant !== 'standard' && (
               <div className="flex justify-between gap-2">
-                <dt className="text-muted">Format note</dt>
-                <dd className="font-medium text-review">{claim.receipt.format_variant}</dd>
+                <dt className="shrink-0 text-muted">Format note</dt>
+                <dd className="text-right font-medium text-review">{claim.receipt.format_variant}</dd>
               </div>
             )}
           </dl>
@@ -202,30 +202,30 @@ export const CaseDetailPanel: React.FC<Props> = ({
           {tx ? (
             <dl className="space-y-1.5 text-xs">
               <div className="flex justify-between gap-2">
-                <dt className="text-muted">Merchant</dt>
-                <dd className="font-medium text-ink">{tx.merchant_name}</dd>
+                <dt className="shrink-0 text-muted">Merchant</dt>
+                <dd className="text-right font-medium text-ink">{tx.merchant_name}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-muted">Branch</dt>
-                <dd className="font-mono text-ink">
+                <dt className="shrink-0 text-muted">Branch</dt>
+                <dd className="text-right font-mono text-ink">
                   {tx.branch_id} · {tx.branch_name}
                 </dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-muted">Invoice (canonical)</dt>
-                <dd className="font-mono text-ink">{tx.invoice_ref}</dd>
+                <dt className="shrink-0 text-muted">Invoice</dt>
+                <dd className="text-right font-mono text-ink">{tx.invoice_ref}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-muted">Settled amount</dt>
-                <dd className="font-mono tabular-nums text-ink">PKR {tx.amount_pkr.toLocaleString()}</dd>
+                <dt className="shrink-0 text-muted">Settled amt</dt>
+                <dd className="text-right font-mono tabular-nums text-ink">PKR {tx.amount_pkr.toLocaleString()}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-muted">Settled date</dt>
-                <dd className="font-mono tabular-nums text-ink">{tx.purchase_date}</dd>
+                <dt className="shrink-0 text-muted">Settled date</dt>
+                <dd className="text-right font-mono tabular-nums text-ink">{tx.purchase_date}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-muted">Status</dt>
-                <dd className="font-semibold text-verified">{tx.status}</dd>
+                <dt className="shrink-0 text-muted">Status</dt>
+                <dd className="text-right font-semibold text-verified">{tx.status}</dd>
               </div>
             </dl>
           ) : (

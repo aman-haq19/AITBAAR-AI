@@ -172,3 +172,64 @@ def test_gemini_adapter_propagates_timeout_without_fake_fallback() -> None:
 
     with pytest.raises(GeminiUnavailableError, match="timeout"):
         run_investigation(session, settings, vertex_client=_FailingVertexClient())
+
+
+def test_a02_conditional_followup_paths_and_bounded_termination() -> None:
+    store = SessionStore()
+
+    # Path 1: Ambiguous collision triggers targeted invoice follow-up lookup
+    s1 = store.get_or_create("pytest-a02-path1")
+    settings = Settings(
+        agent_mode="gemini",
+        google_cloud_project="demo-project",
+        google_cloud_location="global",
+        gemini_model="gemini-3.5-flash-lite",
+        max_tool_rounds=4,
+    )
+    client_path1 = _FakeVertexClient(
+        [
+            _FakeResponse(
+                function_calls=[_FakeFunctionCall(name="get_claims", args={"claim_ids": ["C011", "C012"]})]
+            ),
+            _FakeResponse(
+                function_calls=[
+                    _FakeFunctionCall(
+                        name="lookup_transactions",
+                        args={"merchant_ids": ["MER-CREST-MART"], "invoice_refs": ["INV-CM-442"]},
+                    )
+                ]
+            ),
+            _FakeResponse(
+                text=json.dumps(
+                    {
+                        "batch_summary": "Targeted invoice follow-up completed.",
+                        "claim_notes": {"C012": "Branch missing; requires verification."},
+                    }
+                )
+            ),
+        ]
+    )
+    res1 = run_investigation(s1, settings, claim_ids=["C011", "C012"], vertex_client=client_path1)
+    assert client_path1.models.calls == 3
+    tools_path1 = [e.tool_name for e in res1.toolbox.events]
+    assert "lookup_transactions" in tools_path1
+    assert res1.verification.assessments["C012"].recommendation == Recommendation.REVIEW
+
+    # Path 2: Unbounded looping model is terminated cleanly at max_tool_rounds
+    s2 = store.get_or_create("pytest-a02-path2-bound")
+    loop_settings = Settings(
+        agent_mode="gemini",
+        google_cloud_project="demo-project",
+        max_tool_rounds=2,
+    )
+    endless_client = _FakeVertexClient(
+        [
+            _FakeResponse(function_calls=[_FakeFunctionCall(name="get_offer_terms", args={})]),
+            _FakeResponse(function_calls=[_FakeFunctionCall(name="get_offer_terms", args={})]),
+            _FakeResponse(function_calls=[_FakeFunctionCall(name="get_offer_terms", args={})]),
+        ]
+    )
+    res2 = run_investigation(s2, loop_settings, claim_ids=["C007"], vertex_client=endless_client)
+    assert endless_client.models.calls == 2
+    assert any("max_tool_rounds=2" in err for err in res2.errors)
+    assert res2.verification.assessments["C007"].recommendation == Recommendation.CLEAR

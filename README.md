@@ -7,7 +7,8 @@
 - **Author:** Aman Ul Haq
 - **Category:** Category 3 — AI Agents for Trust and Support
 - **Challenge:** Example B — Claim Fraud Agent
-- **Status:** Phase 3 complete locally · Live Vertex AI Gemini tool calling verified (`gemini-3.5-flash-lite`) · Cloud Run deployment pending Phase 4 authorization
+- **Status:** Phase 4 COMPLETE & LIVE on Google Cloud Run · Live Vertex AI Gemini tool calling verified (`gemini-3.5-flash-lite`)
+- **Live Public URL:** https://aitbaar-ai-595444179990.asia-south1.run.app *(Region: `asia-south1`, Revision: `aitbaar-ai-00001-k9z`)*
 
 ---
 
@@ -124,10 +125,14 @@ Open **http://127.0.0.1:8000**.
 ## Actual Test Results (2026-12-27)
 
 ### Automated Tests (`.\.venv\Scripts\pytest.exe -v`)
-**Result:** `13 passed, 0 failed` (1.34s)
+**Result:** `14 passed, 0 failed` (1.32s)
 - Phase 1 (`D01–D05`, `A03`): Dataset contract, deferred evidence isolation, shuffled/renamed ID invariance, family fairness, PKR 4,999 / 5,000 / 5,001 boundary, citation validator — **PASS**
-- Phase 2: Health/mode label, queue/investigate/case detail flow, Gemini multi-round tool loop test double, ungrounded reference blocking, timeout propagation — **PASS**
+- Phase 2 (`A02`): Health/mode label, queue/investigate/case detail flow, Gemini multi-round tool loop test double, conditional invoice follow-up path, `max_tool_rounds` termination bound, ungrounded reference blocking, timeout propagation — **PASS**
 - Phase 3 (`H01–H04`): `C011`/`C012` branch collision resolution with preserved Rev 1 history, override reason validation (`400`), stale revision protection (`409`), idempotency key deduplication, reopen on new evidence, cross-visitor session isolation — **PASS**
+
+### Browser E2E Verification (Playwright + Chrome)
+- **Local (`http://127.0.0.1:8000`):** 11/11 workflows PASS (`0` console errors, `0` failed network requests).
+- **Live Cloud Run (`https://aitbaar-ai-595444179990.asia-south1.run.app`):** 11/11 workflows PASS (`0` console errors, `0` failed network requests), including live `Vertex AI Gemini · Live tool calling` batch run (5 read-only tool calls), `C012` reinvestigation (`REVIEW -> CLEAR`), interactive SVG fraud network, `C014` approval confirmation gate, and mobile `390x844` layout.
 
 ### Live Vertex AI Gemini Verification (`A04`)
 - **Project:** `gdp-event-ofxuwf` · **Location:** `global` · **Auth:** Application Default Credentials
@@ -141,14 +146,16 @@ Open **http://127.0.0.1:8000**.
 
 ---
 
-## Google Cloud Deployment (Phase 4 — Not Yet Executed)
+## Google Cloud Deployment (Phase 4 — LIVE)
 
-Public Cloud Run deployment will be executed after Phase 3 visual verification:
+Deployed to Google Cloud Run (`gdp-event-ofxuwf`, `asia-south1`, `min-instances=0`, `max-instances=2`, `512Mi`, `1 vCPU`) using the multi-stage `Dockerfile`:
+
+- **Service URL:** https://aitbaar-ai-595444179990.asia-south1.run.app
+- **Revision:** `aitbaar-ai-00001-k9z` (100% traffic)
+- **Health endpoint:** `/api/health` returns `mode=gemini`, `gemini_model=gemini-3.5-flash-lite`, `gemini_configured=true`
 
 ```sh
-gcloud config set project YOUR_PROJECT_ID
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com aiplatform.googleapis.com
-gcloud run deploy aitbaar-ai --source . --region asia-south1 --allow-unauthenticated --set-env-vars GOOGLE_GENAI_USE_ENTERPRISE=1,GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID,GOOGLE_CLOUD_LOCATION=global,GEMINI_MODEL=gemini-3.5-flash-lite
+gcloud run deploy aitbaar-ai --source . --region asia-south1 --project gdp-event-ofxuwf --allow-unauthenticated --min-instances 0 --max-instances 2 --memory 512Mi --cpu 1 --set-env-vars GOOGLE_GENAI_USE_ENTERPRISE=1,GOOGLE_CLOUD_PROJECT=gdp-event-ofxuwf,GOOGLE_CLOUD_LOCATION=global,GEMINI_MODEL=gemini-3.5-flash-lite,AGENT_MODE=gemini
 ```
 
 ---
