@@ -1,0 +1,37 @@
+# Version control & editor
+.git
+.gitignore
+.vscode
+.idea
+
+# Documentation & private evidence
+*.md
+evidence_private
+BuildSprint_AmanUlHaq_Category3
+BuildSprint_AmanUlHaq_Category3.zip
+
+# Tests & test-only truth (never ship expected outcomes in deployed image)
+tests
+backend/tests
+data/expected_outcomes*.json
+**/expected_outcomes*
+
+# Local env & secrets
+.env
+.env.*
+*.pem
+*.key
+service-account*.json
+credentials*.json
+
+# Python caches & venv
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+
+# Node modules (built inside Docker stage)
+frontend/node_modules
+frontend/dist
+node_modules

@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+node_modules/
+*.log
+npm-debug.log*
+
+# Environment & Secrets
+.env
+.env.*
+.env.local
+.env.production
+!.env.example
+*.pem
+*.key
+*.tmp
+service-account*.json
+credentials*.json
+adc*.json
+FIRST_PROMPT.md
+
+# Local runtime / DB
+*.db
+*.sqlite
+*.sqlite3
+
+# Competition private evidence & screenshots (NEVER commit)
+evidence_private/
+BuildSprint_AmanUlHaq_Category3/
+BuildSprint_AmanUlHaq_Category3.zip
+*.png
+*.jpg
+*.jpeg
+*.webp
+!frontend/public/**/*.png
+!frontend/public/**/*.svg
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,15 @@
+{
+  "description": "Test-only expected outcomes for default seed buildsprint-2026-v1. NEVER imported by runtime code or shipped in the deployed image.",
+  "reuse_claims": ["C001", "C002", "C003", "C004", "C005", "C006"],
+  "reuse_transactions": ["TXN-001", "TXN-002", "TXN-003"],
+  "family_clear_claims": ["C007", "C008", "C009", "C010"],
+  "ambiguous_collision_claims": ["C011", "C012"],
+  "unreadable_claim": "C013",
+  "high_value_claim": "C014",
+  "expired_offer_claim": "C015",
+  "ordinary_clear_claims": [
+    "C016", "C017", "C018", "C019", "C020",
+    "C021", "C022", "C023", "C024", "C025",
+    "C026", "C027", "C028", "C029", "C030"
+  ]
+}
